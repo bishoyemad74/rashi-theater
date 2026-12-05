@@ -242,11 +242,15 @@
             const [newShowDate, setNewShowDate] = React.useState('');
             const [newShowPrice, setNewShowPrice] = React.useState(50);
 
-            const [seatToMove, setSeatToMove] = React.useState('');
-            const [targetSection, setTargetSection] = React.useState('center');
-            const [targetRowIndex, setTargetRowIndex] = React.useState(0);
             const [seatOldNumber, setSeatOldNumber] = React.useState('');
             const [seatNewNumber, setSeatNewNumber] = React.useState('');
+            const [visualMoveMode, setVisualMoveMode] = React.useState(false);
+            const [pickedSeatForMove, setPickedSeatForMove] = React.useState('');
+            const [layoutDraft, setLayoutDraft] = React.useState(null);
+            const [savingLayoutDraft, setSavingLayoutDraft] = React.useState(false);
+            const [visualRenameMode, setVisualRenameMode] = React.useState(false);
+            const [pickedSeatForRename, setPickedSeatForRename] = React.useState('');
+            const [inlineSeatNewNumber, setInlineSeatNewNumber] = React.useState('');
 
             const guestVisibleShows = React.useMemo(
                 () => shows.filter(isShowUpcomingOrToday),
@@ -482,6 +486,12 @@
                 return `https://wa.me/${waNumber}?text=${encodeURIComponent(msg)}`;
             };
 
+            const isGuestFormComplete =
+                String(guestName || '').trim().length > 0 &&
+                isValidElevenDigitPhone(guestPhone) &&
+                Boolean(transferReceiptBase64) &&
+                selectedGuestSeats.length > 0;
+
             const handleGuestSubmit = async (e) => {
                 e.preventDefault();
                 const cleanName = String(guestName || '').trim();
@@ -493,6 +503,10 @@
                 }
                 if (!isValidElevenDigitPhone(cleanPhone)) {
                     alert('برجاء إدخال رقم تليفون مكون من 11 رقماً بالضبط.');
+                    return;
+                }
+                if (!transferReceiptBase64) {
+                    alert('برجاء رفع صورة التحويل أولاً.');
                     return;
                 }
                 if (selectedGuestSeats.length === 0) {
@@ -520,12 +534,14 @@
                         seats: selectedGuestSeats,
                         fullName: cleanName,
                         phone: cleanPhone,
-                        hasReceipt: Boolean(transferReceiptBase64),
-                        receiptName: transferReceiptName || '',
-                        receiptData: transferReceiptBase64 || '',
+                        hasReceipt: true,
+                        receiptName: transferReceiptName || 'receipt.jpg',
+                        receiptData: transferReceiptBase64,
                         status: 'pending',
                         createdAt: new Date().toLocaleString('ar-EG')
                     };
+
+                    const waUrl = getWhatsappUrlForBooking(bookingRecord, false);
 
                     const updatedShowSeats = { ...latestSeats };
                     selectedGuestSeats.forEach(seatCode => {
@@ -548,6 +564,7 @@
                     setGuestPhone('');
                     setTransferReceiptBase64('');
                     setTransferReceiptName('');
+                    window.location.href = waUrl;
                 } catch (err) {
                     alert('حدث خطأ أثناء إرسال الطلب، حاول مرة أخرى.');
                 } finally {
@@ -596,41 +613,157 @@
                 });
             };
 
-            const handleMoveSeatInLayout = () => {
+            const cloneLayoutMap = (layoutObj) => ({
+                rightWing: (layoutObj.rightWing || []).map(r => [...r]),
+                rightBack: (layoutObj.rightBack || []).map(r => [...r]),
+                center: (layoutObj.center || []).map(r => [...r]),
+                leftWing: (layoutObj.leftWing || []).map(r => [...r]),
+                leftBack: (layoutObj.leftBack || []).map(r => [...r])
+            });
+
+            const startVisualMoveMode = () => {
                 if (!isDeveloperUser) return;
-                const seatCode = String(seatToMove || '').trim();
-                if (!seatCode) {
-                    alert('أدخل رقم أو رمز الكرسي المراد نقله.');
-                    return;
-                }
-                const next = {
-                    rightWing: hallLayout.rightWing.map(r => r.filter(n => String(n) !== seatCode)),
-                    rightBack: hallLayout.rightBack.map(r => r.filter(n => String(n) !== seatCode)),
-                    center: hallLayout.center.map(r => r.filter(n => String(n) !== seatCode)),
-                    leftWing: hallLayout.leftWing.map(r => r.filter(n => String(n) !== seatCode)),
-                    leftBack: hallLayout.leftBack.map(r => r.filter(n => String(n) !== seatCode))
-                };
-                const sectionRows = next[targetSection] || [];
-                const safeRowIdx = Math.max(0, Math.min(Number(targetRowIndex) || 0, sectionRows.length - 1));
-                if (sectionRows[safeRowIdx]) {
-                    sectionRows[safeRowIdx] = [...sectionRows[safeRowIdx], seatCode];
-                }
-                db.ref('hallLayout').set(next);
-                setSeatToMove('');
-                alert(`تم نقل الكرسي (${seatCode}) وحفظ التوزيع!`);
+                setVisualRenameMode(false);
+                setPickedSeatForRename('');
+                setInlineSeatNewNumber('');
+                setLayoutDraft(cloneLayoutMap(hallLayout));
+                setPickedSeatForMove('');
+                setVisualMoveMode(true);
             };
 
-            const handleRenameSeatNumber = async () => {
-                if (!isDeveloperUser) return;
-                const oldCode = String(seatOldNumber || '').trim();
-                const newCode = String(seatNewNumber || '').trim();
+            const cancelVisualMoveMode = () => {
+                setVisualMoveMode(false);
+                setPickedSeatForMove('');
+                setLayoutDraft(null);
+            };
+
+            const handleDraftSeatClick = (seatCode) => {
+                if (!visualMoveMode || !layoutDraft) return;
+                const code = String(seatCode);
+                if (!pickedSeatForMove) {
+                    setPickedSeatForMove(code);
+                    return;
+                }
+                if (pickedSeatForMove === code) {
+                    setPickedSeatForMove('');
+                    return;
+                }
+                const sourceCode = pickedSeatForMove;
+                const next = cloneLayoutMap(layoutDraft);
+                const sections = ['rightWing', 'rightBack', 'center', 'leftWing', 'leftBack'];
+                let placed = false;
+
+                sections.forEach(sec => {
+                    next[sec] = next[sec].map(row => {
+                        const updated = [];
+                        row.forEach(item => {
+                            const itemStr = String(item);
+                            if (itemStr === code) {
+                                updated.push(sourceCode);
+                                updated.push(code);
+                                placed = true;
+                            } else if (itemStr !== sourceCode) {
+                                updated.push(itemStr);
+                            }
+                        });
+                        return updated;
+                    });
+                });
+
+                if (!placed && next.center.length > 0) {
+                    next.center[0] = [...next.center[0], sourceCode];
+                }
+
+                setLayoutDraft(next);
+                setPickedSeatForMove('');
+            };
+
+            const handleDraftDropOnSeat = (e, targetCode) => {
+                e.preventDefault();
+                if (!visualMoveMode || !layoutDraft) return;
+                const sourceCode = String(e.dataTransfer.getData('text/plain') || pickedSeatForMove || '').trim();
+                const destCode = String(targetCode || '').trim();
+                if (!sourceCode || !destCode || sourceCode === destCode) {
+                    setPickedSeatForMove('');
+                    return;
+                }
+
+                const next = cloneLayoutMap(layoutDraft);
+                const sections = ['rightWing', 'rightBack', 'center', 'leftWing', 'leftBack'];
+                let placed = false;
+
+                sections.forEach(sec => {
+                    next[sec] = next[sec].map(row => {
+                        const updated = [];
+                        row.forEach(item => {
+                            const itemStr = String(item);
+                            if (itemStr === destCode) {
+                                updated.push(sourceCode);
+                                updated.push(destCode);
+                                placed = true;
+                            } else if (itemStr !== sourceCode) {
+                                updated.push(itemStr);
+                            }
+                        });
+                        return updated;
+                    });
+                });
+
+                if (!placed && next.center.length > 0) {
+                    next.center[0] = [...next.center[0], sourceCode];
+                }
+
+                setLayoutDraft(next);
+                setPickedSeatForMove('');
+            };
+
+            const handleDraftDropOnRow = (e, sectionKey, rowIdx) => {
+                e.preventDefault();
+                if (!visualMoveMode || !layoutDraft) return;
+                const sourceCode = String(e.dataTransfer.getData('text/plain') || pickedSeatForMove || '').trim();
+                if (!sourceCode) return;
+
+                const next = cloneLayoutMap(layoutDraft);
+                const sections = ['rightWing', 'rightBack', 'center', 'leftWing', 'leftBack'];
+                sections.forEach(sec => {
+                    next[sec] = next[sec].map(row => row.filter(item => String(item) !== sourceCode));
+                });
+
+                if (next[sectionKey] && next[sectionKey][rowIdx]) {
+                    next[sectionKey][rowIdx] = [...next[sectionKey][rowIdx], sourceCode];
+                }
+
+                setLayoutDraft(next);
+                setPickedSeatForMove('');
+            };
+
+            const saveVisualLayoutDraft = async () => {
+                if (!isDeveloperUser || !layoutDraft) return;
+                setSavingLayoutDraft(true);
+                try {
+                    await db.ref('hallLayout').set(layoutDraft);
+                    setVisualMoveMode(false);
+                    setPickedSeatForMove('');
+                    setLayoutDraft(null);
+                    alert('تم حفظ التعديلات اليدوية للخريطة بنجاح!');
+                } catch {
+                    alert('حدث خطأ أثناء حفظ توزيع الكراسي.');
+                } finally {
+                    setSavingLayoutDraft(false);
+                }
+            };
+
+            const applySeatRenameEverywhere = async (rawOld, rawNew) => {
+                if (!isDeveloperUser) return false;
+                const oldCode = String(rawOld || '').trim();
+                const newCode = String(rawNew || '').trim();
                 if (!oldCode || !newCode) {
                     alert('أدخل رقم الكرسي الحالي والرقم الجديد.');
-                    return;
+                    return false;
                 }
                 if (oldCode === newCode) {
                     alert('الرقم الجديد مطابق للرقم الحالي.');
-                    return;
+                    return false;
                 }
 
                 const nextLayout = {
@@ -674,9 +807,51 @@
                     await db.ref('pendingBookings').set(updatedPending);
                 }
 
-                setSeatOldNumber('');
-                setSeatNewNumber('');
                 alert(`تم تغيير رقم الكرسي من (${oldCode}) إلى (${newCode}) بنجاح!`);
+                return true;
+            };
+
+            const handleRenameSeatNumber = async () => {
+                const ok = await applySeatRenameEverywhere(seatOldNumber, seatNewNumber);
+                if (ok) {
+                    setSeatOldNumber('');
+                    setSeatNewNumber('');
+                }
+            };
+
+            const startVisualRenameMode = () => {
+                if (!isDeveloperUser) return;
+                setVisualMoveMode(false);
+                setPickedSeatForMove('');
+                setLayoutDraft(null);
+                setPickedSeatForRename('');
+                setInlineSeatNewNumber('');
+                setVisualRenameMode(true);
+            };
+
+            const cancelVisualRenameMode = () => {
+                setVisualRenameMode(false);
+                setPickedSeatForRename('');
+                setInlineSeatNewNumber('');
+            };
+
+            const handlePickSeatForInlineRename = (seatCode) => {
+                const code = String(seatCode);
+                setPickedSeatForRename(code);
+                setInlineSeatNewNumber(code);
+            };
+
+            const handleSaveInlineSeatRename = async (e) => {
+                if (e && e.preventDefault) e.preventDefault();
+                if (!pickedSeatForRename) {
+                    alert('اختر كرسياً من الخريطة أولاً.');
+                    return;
+                }
+                const ok = await applySeatRenameEverywhere(pickedSeatForRename, inlineSeatNewNumber);
+                if (ok) {
+                    setPickedSeatForRename('');
+                    setInlineSeatNewNumber('');
+                }
             };
 
             const renderSeat = (code, isGuest = false) => {
@@ -719,6 +894,108 @@
 
             const currentShowObj = shows.find(s => Number(s.id) === Number(activeShowId));
             const currentShowPrice = currentShowObj ? Number(currentShowObj.price || 0) : 0;
+
+            const renderVisualMapEditor = () => {
+                if (!visualMoveMode || !layoutDraft) return null;
+
+                const renderEditableSeat = (code) => {
+                    const seatCode = String(code);
+                    const isPicked = pickedSeatForMove === seatCode;
+                    return (
+                        <button
+                            type="button"
+                            key={seatCode}
+                            draggable={true}
+                            onDragStart={(e) => {
+                                e.dataTransfer.setData('text/plain', seatCode);
+                                setPickedSeatForMove(seatCode);
+                            }}
+                            onDragOver={(e) => e.preventDefault()}
+                            onDrop={(e) => handleDraftDropOnSeat(e, seatCode)}
+                            onClick={() => handleDraftSeatClick(seatCode)}
+                            className={`seat-btn cursor-grab active:cursor-grabbing ${isPicked ? 'seat-selected' : 'seat-available'}`}
+                            title={`اسحب أو اضغط لنقل الكرسي ${seatCode}`}
+                        >
+                            {seatCode}
+                        </button>
+                    );
+                };
+
+                const renderEditableRow = (numbers, sectionKey, rowIdx) => (
+                    <div
+                        onDragOver={(e) => e.preventDefault()}
+                        onDrop={(e) => handleDraftDropOnRow(e, sectionKey, rowIdx)}
+                        className="flex justify-center gap-1 my-1 py-0.5 px-1 rounded hover:bg-indigo-950/40 border border-transparent hover:border-indigo-500/30"
+                    >
+                        {numbers.map(n => renderEditableSeat(n))}
+                    </div>
+                );
+
+                return (
+                    <div className="bg-slate-950 p-4 rounded-2xl border border-indigo-500/40 space-y-3">
+                        <div className="flex flex-wrap justify-between items-center gap-2 border-b border-slate-800 pb-3">
+                            <div>
+                                <p className="font-bold text-indigo-300 text-xs">
+                                    🖐️ وضع التحريك اليدوي المباشر على الخريطة
+                                </p>
+                                <p className="text-[11px] text-slate-300 mt-0.5">
+                                    {pickedSeatForMove
+                                        ? `المحدد حالياً: كرسي (${pickedSeatForMove}) — اضغط على كرسي آخر أو صف لنقله إليه، أو اضغط نفس الكرسي لإلغاء التحديد.`
+                                        : 'اسحب أي كرسي بالماوس/اللمس وأفلته في المكان الجديد، أو اضغط عليه ثم اضغط المكان المطلوب.'}
+                                </p>
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <button
+                                    type="button"
+                                    onClick={saveVisualLayoutDraft}
+                                    disabled={savingLayoutDraft}
+                                    className="bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-700 text-white px-4 py-2 rounded-xl font-bold text-xs"
+                                >
+                                    {savingLayoutDraft ? 'جاري الحفظ...' : '💾 حفظ التوزيع الجديد'}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={cancelVisualMoveMode}
+                                    className="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-xl font-bold text-xs"
+                                >
+                                    إلغاء
+                                </button>
+                            </div>
+                        </div>
+
+                        <div className="w-full max-w-md mx-auto bg-slate-800 border border-indigo-500/40 text-indigo-200 text-center font-bold py-1.5 rounded-xl text-xs">
+                            مسرح راشي (الشاشة بالأمام) 🎭
+                        </div>
+
+                        <div className="overflow-x-auto pb-2">
+                            <div className="inline-flex min-w-[900px] w-full bg-slate-900/70 p-4 rounded-2xl border border-slate-800 justify-between items-start gap-2">
+                                <div className="w-44 border border-slate-800 p-2 rounded-xl bg-slate-950/60 text-center flex-shrink-0 space-y-1">
+                                    <p className="text-[10px] text-emerald-400 font-bold mb-1">الجناح الأيمن</p>
+                                    {layoutDraft.rightWing.map((row, idx) => <React.Fragment key={`erw-${idx}`}>{renderEditableRow(row, 'rightWing', idx)}</React.Fragment>)}
+                                    <div className="pt-3 border-t border-slate-800/80">
+                                        <p className="text-[9px] text-slate-400 mb-1">خلفي أيمن</p>
+                                        {layoutDraft.rightBack.map((row, idx) => <React.Fragment key={`erb-${idx}`}>{renderEditableRow(row, 'rightBack', idx)}</React.Fragment>)}
+                                    </div>
+                                </div>
+
+                                <div className="flex-1 border border-slate-800 p-2 rounded-xl bg-slate-950/60 text-center mx-1 space-y-1">
+                                    <p className="text-[11px] text-emerald-400 font-bold mb-1">القطاع الأوسط (الصالة الرئيسية)</p>
+                                    {layoutDraft.center.map((row, idx) => <React.Fragment key={`ec-${idx}`}>{renderEditableRow(row, 'center', idx)}</React.Fragment>)}
+                                </div>
+
+                                <div className="w-44 border border-slate-800 p-2 rounded-xl bg-slate-950/60 text-center flex-shrink-0 space-y-1">
+                                    <p className="text-[10px] text-emerald-400 font-bold mb-1">الجناح الأيسر</p>
+                                    {layoutDraft.leftWing.map((row, idx) => <React.Fragment key={`elw-${idx}`}>{renderEditableRow(row, 'leftWing', idx)}</React.Fragment>)}
+                                    <div className="pt-3 border-t border-slate-800/80">
+                                        <p className="text-[9px] text-slate-400 mb-1">خلفي أيسر</p>
+                                        {layoutDraft.leftBack.map((row, idx) => <React.Fragment key={`elb-${idx}`}>{renderEditableRow(row, 'leftBack', idx)}</React.Fragment>)}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                );
+            };
 
             const renderHallMap = (isGuest = false) => (
                 <div>
@@ -809,7 +1086,7 @@
                             <div className="bg-slate-900 p-3 rounded-2xl flex flex-wrap justify-between items-center border border-slate-800 gap-2">
                                 <div>
                                     <h1 className="text-base font-bold text-emerald-400">مسرح راشي - حجز التذاكر للجمهور</h1>
-                                    <p className="text-[10px] text-slate-400">اختر الحفلة والكراسي المتاحة ثم أدخل الاسم ورقم التليفون (11 رقم)</p>
+                                    <p className="text-[10px] text-slate-400">اختر الحفلة والكراسي المتاحة ثم أدخل الاسم ورقم التليفون (11 رقم) وارفع صورة التحويل</p>
                                 </div>
                                 <div className="flex flex-wrap items-center gap-2">
                                     <span className="text-[10px] text-slate-300">الحفلات المتاحة:</span>
@@ -858,7 +1135,7 @@
 
                                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                             <div>
-                                                <label className="block text-[11px] mb-1 text-slate-300">الاسم الكامل</label>
+                                                <label className="block text-[11px] mb-1 text-slate-300">الاسم الكامل *</label>
                                                 <input
                                                     type="text"
                                                     value={guestName}
@@ -869,7 +1146,7 @@
                                                 />
                                             </div>
                                             <div>
-                                                <label className="block text-[11px] mb-1 text-slate-300">رقم التليفون (11 رقم)</label>
+                                                <label className="block text-[11px] mb-1 text-slate-300">رقم التليفون (11 رقم) *</label>
                                                 <input
                                                     type="tel"
                                                     inputMode="numeric"
@@ -898,12 +1175,13 @@
                                             </a>
 
                                             <div>
-                                                <label className="block text-[11px] mb-1 text-slate-300">رفع صورة التحويل</label>
+                                                <label className="block text-[11px] mb-1 text-slate-300">رفع صورة التحويل *</label>
                                                 <input
                                                     type="file"
                                                     accept="image/*"
                                                     onChange={handleReceiptFileChange}
                                                     className="w-full bg-slate-900 border border-slate-800 p-2 rounded-xl text-slate-200 text-[11px]"
+                                                    required
                                                 />
                                                 {transferReceiptBase64 && (
                                                     <div className="mt-2 flex items-center gap-2">
@@ -915,28 +1193,23 @@
                                         </div>
 
                                         <div className="space-y-2 pt-1">
+                                            {!isGuestFormComplete && (
+                                                <p className="text-[10px] text-amber-400">
+                                                    يجب اختيار كرسي واحد على الأقل، وإدخال الاسم، ورقم تليفون من 11 رقماً، ورفع صورة التحويل لتفعيل زر الإرسال.
+                                                </p>
+                                            )}
                                             <button
                                                 type="submit"
-                                                disabled={submittingGuest}
-                                                className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white p-2.5 rounded-xl font-bold text-xs"
+                                                disabled={submittingGuest || !isGuestFormComplete}
+                                                className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-white p-2.5 rounded-xl font-bold text-xs transition"
                                             >
-                                                {submittingGuest ? 'جاري إرسال الطلب...' : 'إرسال طلب الحجز'}
+                                                {submittingGuest ? 'جاري إرسال الحجز...' : '✅ إرسال الحجز وإرسال بيانات واتساب'}
                                             </button>
 
                                             {lastSubmittedBooking && (
-                                                <>
-                                                    <div className="bg-emerald-950/50 border border-emerald-600/50 p-3 rounded-xl text-[11px] text-emerald-200">
-                                                        ✅ تم تسجيل الطلب رقم ({lastSubmittedBooking.id}) — الاسم: {lastSubmittedBooking.fullName} | الهاتف: {lastSubmittedBooking.phone} | الكراسي: {(lastSubmittedBooking.seats || []).join(', ')}
-                                                    </div>
-                                                    <a
-                                                        href={getWhatsappUrlForBooking(lastSubmittedBooking, false)}
-                                                        target="_blank"
-                                                        rel="noopener noreferrer"
-                                                        className="block w-full text-center bg-emerald-700 hover:bg-emerald-600 text-white p-2.5 rounded-xl font-bold text-xs"
-                                                    >
-                                                        📲 أرسل البيانات على الواتساب
-                                                    </a>
-                                                </>
+                                                <div className="bg-emerald-950/50 border border-emerald-600/50 p-3 rounded-xl text-[11px] text-emerald-200">
+                                                    ✅ تم تسجيل الطلب رقم ({lastSubmittedBooking.id}) — الاسم: {lastSubmittedBooking.fullName} | الهاتف: {lastSubmittedBooking.phone} | الكراسي: {(lastSubmittedBooking.seats || []).join(', ')}
+                                                </div>
                                             )}
                                         </div>
                                     </form>
@@ -1290,6 +1563,8 @@
                                                 onClick={() => {
                                                     if (confirm('هل تريد استعادة التوزيع الافتراضي للكراسي؟')) {
                                                         db.ref('hallLayout').set(DEFAULT_HALL_LAYOUT);
+                                                        cancelVisualMoveMode();
+                                                        cancelVisualRenameMode();
                                                         alert('تمت استعادة التوزيع الافتراضي.');
                                                     }
                                                 }}
@@ -1299,9 +1574,32 @@
                                             </button>
                                         </div>
 
-                                        <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2.5">
-                                            <p className="font-bold text-emerald-300 text-[11px]">1. تغيير رقم الكرسي نفسه</p>
-                                            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+                                        <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
+                                            <div className="flex flex-wrap justify-between items-center gap-2">
+                                                <div>
+                                                    <p className="font-bold text-emerald-300 text-xs">1. تغيير رقم الكرسي نفسه</p>
+                                                    <p className="text-[11px] text-slate-400">اكتب الرقم القديم والجديد مباشرة، أو اضغط على الكرسي على الخريطة لتغيير رقمه فوراً.</p>
+                                                </div>
+                                                {!visualRenameMode ? (
+                                                    <button
+                                                        type="button"
+                                                        onClick={startVisualRenameMode}
+                                                        className="bg-emerald-700/40 hover:bg-emerald-700/60 text-emerald-200 border border-emerald-500/40 px-3.5 py-2 rounded-xl font-bold text-xs"
+                                                    >
+                                                        ✏️ اختيار الكرسي من الخريطة لتغيير رقمه
+                                                    </button>
+                                                ) : (
+                                                    <button
+                                                        type="button"
+                                                        onClick={cancelVisualRenameMode}
+                                                        className="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-[11px] font-bold"
+                                                    >
+                                                        إغلاق خريطة الترقيم
+                                                    </button>
+                                                )}
+                                            </div>
+
+                                            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end pt-1">
                                                 <div>
                                                     <label className="block text-[11px] mb-1 text-slate-300">رقم الكرسي الحالي</label>
                                                     <input
@@ -1330,55 +1628,173 @@
                                                     تغيير وحفظ رقم الكرسي
                                                 </button>
                                             </div>
+
+                                            {visualRenameMode && (
+                                                <div className="bg-slate-900/90 p-3.5 rounded-2xl border border-emerald-500/40 space-y-3 mt-2">
+                                                    <p className="text-[11px] text-emerald-200 font-bold">
+                                                        اضغط على أي كرسي في الخريطة بالأسفل ثم اكتب رقمه الجديد واحفظ:
+                                                    </p>
+
+                                                    {pickedSeatForRename ? (
+                                                        <form onSubmit={handleSaveInlineSeatRename} className="flex flex-wrap items-center gap-2 bg-slate-950 p-3 rounded-xl border border-slate-800">
+                                                            <span className="text-[11px] text-slate-300">
+                                                                الكرسي المحدد: <strong className="text-sky-400">{pickedSeatForRename}</strong>
+                                                            </span>
+                                                            <input
+                                                                type="text"
+                                                                value={inlineSeatNewNumber}
+                                                                onChange={e => setInlineSeatNewNumber(e.target.value)}
+                                                                placeholder="الرقم الجديد"
+                                                                className="bg-slate-900 border border-slate-700 px-2.5 py-1.5 rounded-lg text-white text-xs w-36"
+                                                                autoFocus
+                                                            />
+                                                            <button
+                                                                type="submit"
+                                                                className="bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-1.5 rounded-lg font-bold text-xs"
+                                                            >
+                                                                حفظ الرقم الجديد
+                                                            </button>
+                                                        </form>
+                                                    ) : (
+                                                        <p className="text-[11px] text-slate-400">لم يتم تحديد كرسي بعد — اضغط على كرسي من الخريطة.</p>
+                                                    )}
+
+                                                    <div className="overflow-x-auto pb-2">
+                                                        <div className="inline-flex min-w-[900px] w-full bg-slate-950 p-4 rounded-2xl border border-slate-800 justify-between items-start gap-2">
+                                                            <div className="w-44 border border-slate-800 p-2 rounded-xl bg-slate-900/40 text-center flex-shrink-0 space-y-1">
+                                                                <p className="text-[10px] text-emerald-400 font-bold mb-1">الجناح الأيمن</p>
+                                                                {hallLayout.rightWing.map((row, idx) => (
+                                                                    <div key={`rrw-${idx}`} className="flex justify-center gap-1 my-1">
+                                                                        {row.map(n => {
+                                                                            const code = String(n);
+                                                                            return (
+                                                                                <button
+                                                                                    type="button"
+                                                                                    key={code}
+                                                                                    onClick={() => handlePickSeatForInlineRename(code)}
+                                                                                    className={`seat-btn ${pickedSeatForRename === code ? 'seat-selected' : 'seat-available'}`}
+                                                                                >
+                                                                                    {code}
+                                                                                </button>
+                                                                            );
+                                                                        })}
+                                                                    </div>
+                                                                ))}
+                                                                <div className="pt-3 border-t border-slate-800/80">
+                                                                    <p className="text-[9px] text-slate-400 mb-1">خلفي أيمن</p>
+                                                                    {hallLayout.rightBack.map((row, idx) => (
+                                                                        <div key={`rrb-${idx}`} className="flex justify-center gap-1 my-1">
+                                                                            {row.map(n => {
+                                                                                const code = String(n);
+                                                                                return (
+                                                                                    <button
+                                                                                        type="button"
+                                                                                        key={code}
+                                                                                        onClick={() => handlePickSeatForInlineRename(code)}
+                                                                                        className={`seat-btn ${pickedSeatForRename === code ? 'seat-selected' : 'seat-available'}`}
+                                                                                    >
+                                                                                        {code}
+                                                                                    </button>
+                                                                                );
+                                                                            })}
+                                                                        </div>
+                                                                    ))}
+                                                                </div>
+                                                            </div>
+
+                                                            <div className="flex-1 border border-slate-800 p-2 rounded-xl bg-slate-900/60 text-center mx-1 space-y-1">
+                                                                <p className="text-[11px] text-emerald-400 font-bold mb-1">القطاع الأوسط (الصالة الرئيسية)</p>
+                                                                {hallLayout.center.map((row, idx) => (
+                                                                    <div key={`rc-${idx}`} className="flex justify-center gap-1 my-1">
+                                                                        {row.map(n => {
+                                                                            const code = String(n);
+                                                                            return (
+                                                                                <button
+                                                                                    type="button"
+                                                                                    key={code}
+                                                                                    onClick={() => handlePickSeatForInlineRename(code)}
+                                                                                    className={`seat-btn ${pickedSeatForRename === code ? 'seat-selected' : 'seat-available'}`}
+                                                                                >
+                                                                                    {code}
+                                                                                </button>
+                                                                            );
+                                                                        })}
+                                                                    </div>
+                                                                ))}
+                                                            </div>
+
+                                                            <div className="w-44 border border-slate-800 p-2 rounded-xl bg-slate-900/40 text-center flex-shrink-0 space-y-1">
+                                                                <p className="text-[10px] text-emerald-400 font-bold mb-1">الجناح الأيسر</p>
+                                                                {hallLayout.leftWing.map((row, idx) => (
+                                                                    <div key={`rlw-${idx}`} className="flex justify-center gap-1 my-1">
+                                                                        {row.map(n => {
+                                                                            const code = String(n);
+                                                                            return (
+                                                                                <button
+                                                                                    type="button"
+                                                                                    key={code}
+                                                                                    onClick={() => handlePickSeatForInlineRename(code)}
+                                                                                    className={`seat-btn ${pickedSeatForRename === code ? 'seat-selected' : 'seat-available'}`}
+                                                                                >
+                                                                                    {code}
+                                                                                </button>
+                                                                            );
+                                                                        })}
+                                                                    </div>
+                                                                ))}
+                                                                <div className="pt-3 border-t border-slate-800/80">
+                                                                    <p className="text-[9px] text-slate-400 mb-1">خلفي أيسر</p>
+                                                                    {hallLayout.leftBack.map((row, idx) => (
+                                                                        <div key={`rlb-${idx}`} className="flex justify-center gap-1 my-1">
+                                                                            {row.map(n => {
+                                                                                const code = String(n);
+                                                                                return (
+                                                                                    <button
+                                                                                        type="button"
+                                                                                        key={code}
+                                                                                        onClick={() => handlePickSeatForInlineRename(code)}
+                                                                                        className={`seat-btn ${pickedSeatForRename === code ? 'seat-selected' : 'seat-available'}`}
+                                                                                    >
+                                                                                        {code}
+                                                                                    </button>
+                                                                                );
+                                                                            })}
+                                                                        </div>
+                                                                    ))}
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            )}
                                         </div>
 
-                                        <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2.5">
-                                            <p className="font-bold text-indigo-300 text-[11px]">2. نقل مكان الكرسي بين الأقسام والصفوف</p>
-                                            <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+                                        <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
+                                            <div className="flex flex-wrap justify-between items-center gap-2">
                                                 <div>
-                                                    <label className="block text-[11px] mb-1 text-slate-300">رقم الكرسي</label>
-                                                    <input
-                                                        type="text"
-                                                        value={seatToMove}
-                                                        onChange={e => setSeatToMove(e.target.value)}
-                                                        placeholder="مثال: 15"
-                                                        className="w-full bg-slate-900 border border-slate-800 p-2 rounded-lg text-white"
-                                                    />
+                                                    <p className="font-bold text-indigo-300 text-xs">2. تعديل الأماكن يدوياً على الخريطة</p>
+                                                    <p className="text-[11px] text-slate-400">افتح الخريطة وحرك الكراسي مباشرة بالسحب أو النقر ثم احفظ التوزيع.</p>
                                                 </div>
-                                                <div>
-                                                    <label className="block text-[11px] mb-1 text-slate-300">القسم المستهدف</label>
-                                                    <select
-                                                        value={targetSection}
-                                                        onChange={e => { setTargetSection(e.target.value); setTargetRowIndex(0); }}
-                                                        className="w-full bg-slate-900 border border-slate-800 p-2 rounded-lg text-white"
+                                                {!visualMoveMode ? (
+                                                    <button
+                                                        type="button"
+                                                        onClick={startVisualMoveMode}
+                                                        className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-xl font-bold text-xs"
                                                     >
-                                                        <option value="center">القطاع الأوسط</option>
-                                                        <option value="rightWing">الجناح الأيمن</option>
-                                                        <option value="leftWing">الجناح الأيسر</option>
-                                                        <option value="rightBack">خلفي أيمن</option>
-                                                        <option value="leftBack">خلفي أيسر</option>
-                                                    </select>
-                                                </div>
-                                                <div>
-                                                    <label className="block text-[11px] mb-1 text-slate-300">رقم الصف داخل القسم</label>
-                                                    <select
-                                                        value={targetRowIndex}
-                                                        onChange={e => setTargetRowIndex(Number(e.target.value))}
-                                                        className="w-full bg-slate-900 border border-slate-800 p-2 rounded-lg text-white"
+                                                        🖐️ تعديل الأماكن يدوياً على الخريطة
+                                                    </button>
+                                                ) : (
+                                                    <button
+                                                        type="button"
+                                                        onClick={cancelVisualMoveMode}
+                                                        className="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-[11px] font-bold"
                                                     >
-                                                        {(hallLayout[targetSection] || []).map((_, idx) => (
-                                                            <option key={idx} value={idx}>الصف {idx + 1}</option>
-                                                        ))}
-                                                    </select>
-                                                </div>
-                                                <button
-                                                    type="button"
-                                                    onClick={handleMoveSeatInLayout}
-                                                    className="bg-indigo-600 hover:bg-indigo-500 text-white p-2 rounded-lg font-bold"
-                                                >
-                                                    نقل وحفظ مكان الكرسي
-                                                </button>
+                                                        إغلاق الخريطة التفاعلية
+                                                    </button>
+                                                )}
                                             </div>
+
+                                            {renderVisualMapEditor()}
                                         </div>
                                     </div>
                                 )}
