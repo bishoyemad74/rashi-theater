@@ -61,6 +61,40 @@
             return params.get('book') === '1' || params.get('mode') === 'guest' || hash === '#book';
         }
 
+        function getTodayIsoDate() {
+            const now = new Date();
+            const y = now.getFullYear();
+            const m = String(now.getMonth() + 1).padStart(2, '0');
+            const d = String(now.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+
+        function isShowUpcomingOrToday(show) {
+            if (!show || !show.date) return true;
+            const dateStr = String(show.date).trim();
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return true;
+            return dateStr >= getTodayIsoDate();
+        }
+
+        function pickDefaultShowId(list, forGuest = false) {
+            if (!Array.isArray(list) || list.length === 0) return 1;
+            const today = getTodayIsoDate();
+            const validDated = list
+                .filter(s => s && s.date && /^\d{4}-\d{2}-\d{2}$/.test(String(s.date).trim()))
+                .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+
+            const upcoming = validDated.filter(s => String(s.date).trim() >= today);
+            if (upcoming.length > 0) return Number(upcoming[0].id);
+
+            if (forGuest) {
+                const candidate = list.find(isShowUpcomingOrToday) || list[0];
+                return Number(candidate.id);
+            }
+
+            if (validDated.length > 0) return Number(validDated[validDated.length - 1].id);
+            return Number(list[0].id);
+        }
+
         function normalizePhoneForWa(rawPhone) {
             const digits = String(rawPhone || '').replace(/\D/g, '');
             if (!digits) return ADMIN_WHATSAPP;
@@ -69,11 +103,22 @@
             return digits;
         }
 
+        function getSeatRecord(seatsData, showId, seatNumber) {
+            const showSeats = seatsData?.[showId] || seatsData?.[String(showId)] || {};
+            return showSeats[seatNumber] || showSeats[String(seatNumber)] || null;
+        }
+
+        function formatShowOptionLabel(show) {
+            const dateText = show.date ? ` — ${show.date}` : ' — بدون تاريخ';
+            return `${show.name}${dateText}`;
+        }
+
         function App() {
             const [currentUser, setCurrentUser] = React.useState(null);
             const [guestMode, setGuestMode] = React.useState(() => isGuestBookingLink());
             const [activeTab, setActiveTab] = React.useState('seats');
             const [activeShowId, setActiveShowId] = React.useState(1);
+            const [hasManualShowSelection, setHasManualShowSelection] = React.useState(false);
 
             const [shows, setShowList] = React.useState([{ id: 1, name: 'حفلة الافتتاح الكبرى', date: '2026-11-15', price: 50 }]);
             const [users, setUsers] = React.useState([
@@ -106,15 +151,23 @@
             const [newShowDate, setNewShowDate] = React.useState('');
             const [newShowPrice, setNewShowPrice] = React.useState(50);
 
+            const guestVisibleShows = React.useMemo(
+                () => shows.filter(isShowUpcomingOrToday),
+                [shows]
+            );
+
             const switchMode = (toGuest) => {
                 setGuestMode(toGuest);
+                setHasManualShowSelection(false);
                 const url = new URL(window.location.href);
                 if (toGuest) {
                     url.searchParams.set('book', '1');
+                    setActiveShowId(pickDefaultShowId(shows.filter(isShowUpcomingOrToday), true));
                 } else {
                     url.searchParams.delete('book');
                     url.searchParams.delete('mode');
                     url.hash = '';
+                    setActiveShowId(pickDefaultShowId(shows, false));
                 }
                 window.history.replaceState({}, '', url.toString());
             };
@@ -141,17 +194,25 @@
                 db.ref('shows').on('value', s => {
                     if (s.exists()) {
                         const raw = s.val();
-                        const list = Array.isArray(raw) ? raw.filter(Boolean) : Object.values(raw).filter(Boolean);
-                        if (list.length > 0) {
-                            const normalized = list.map((item, idx) => ({
-                                ...item,
-                                id: item.id !== undefined && item.id !== null ? Number(item.id) : idx + 1
+                        const entries = Array.isArray(raw)
+                            ? raw.map((item, idx) => ({ item, fallbackId: idx + 1 }))
+                            : Object.entries(raw || {}).map(([key, item], idx) => ({
+                                item,
+                                fallbackId: Number.isNaN(Number(key)) ? idx + 1 : Number(key)
                             }));
+
+                        const normalized = entries
+                            .filter(({ item }) => item && typeof item === 'object')
+                            .map(({ item, fallbackId }, idx) => ({
+                                ...item,
+                                id: item.id !== undefined && item.id !== null && item.id !== '' && !Number.isNaN(Number(item.id))
+                                    ? Number(item.id)
+                                    : fallbackId,
+                                name: item.name || `حفلة رقم ${idx + 1}`
+                            }));
+
+                        if (normalized.length > 0) {
                             setShowList(normalized);
-                            setActiveShowId(prev => {
-                                const prevNum = Number(prev);
-                                return normalized.some(item => Number(item.id) === prevNum) ? prevNum : Number(normalized[0].id);
-                            });
                         }
                     }
                 });
@@ -176,9 +237,14 @@
             }, []);
 
             React.useEffect(() => {
-                const showSeats = seatsData[activeShowId] || {};
-                setSelectedGuestSeats(prev => prev.filter(seatNum => !showSeats[seatNum]));
-            }, [seatsData, activeShowId]);
+                const candidateList = (!currentUser && guestMode) ? guestVisibleShows : shows;
+                if (!candidateList || candidateList.length === 0) return;
+
+                const currentExists = candidateList.some(item => Number(item.id) === Number(activeShowId));
+                if (!hasManualShowSelection || !currentExists) {
+                    setActiveShowId(pickDefaultShowId(candidateList, !currentUser && guestMode));
+                }
+            }, [shows, guestVisibleShows, currentUser, guestMode, hasManualShowSelection, activeShowId]);
 
             const handleLogin = (e) => {
                 e.preventDefault();
@@ -190,7 +256,14 @@
                     String(u.pass ?? '').trim() === inputP
                 );
                 if (found) {
-                    switchMode(false);
+                    setGuestMode(false);
+                    setHasManualShowSelection(false);
+                    const url = new URL(window.location.href);
+                    url.searchParams.delete('book');
+                    url.searchParams.delete('mode');
+                    url.hash = '';
+                    window.history.replaceState({}, '', url.toString());
+                    setActiveShowId(pickDefaultShowId(shows, false));
                     setCurrentUser(found);
                     setMyUsername(String(found.username ?? ''));
                     setMyPass(String(found.pass ?? ''));
@@ -201,8 +274,8 @@
 
             const handleSeatClick = (seatNumber) => {
                 if (!currentUser || !currentUser.permissions.seats) return;
-                const currentShowSeats = seatsData[activeShowId] || {};
-                const currentSeat = currentShowSeats[seatNumber];
+                const currentShowSeats = { ...(seatsData[activeShowId] || seatsData[String(activeShowId)] || {}) };
+                const currentSeat = currentShowSeats[seatNumber] || currentShowSeats[String(seatNumber)];
                 const isAdminOrDev = currentUser.role === 'developer' || currentUser.role === 'admin';
 
                 if (currentSeat?.status === 'pending') {
@@ -210,10 +283,8 @@
                     return;
                 }
 
-                const updatedShowSeats = { ...currentShowSeats };
-
                 if (!currentSeat) {
-                    updatedShowSeats[seatNumber] = {
+                    currentShowSeats[seatNumber] = {
                         status: 'booked',
                         seller: currentUser.name,
                         username: currentUser.username,
@@ -221,7 +292,7 @@
                     };
                 } else if (currentSeat.status === 'booked') {
                     if (currentSeat.username === currentUser.username || isAdminOrDev) {
-                        updatedShowSeats[seatNumber] = {
+                        currentShowSeats[seatNumber] = {
                             status: 'sold',
                             seller: currentUser.name,
                             username: currentUser.username,
@@ -233,18 +304,19 @@
                     }
                 } else if (currentSeat.status === 'sold') {
                     if (currentSeat.username === currentUser.username || isAdminOrDev) {
-                        delete updatedShowSeats[seatNumber];
+                        delete currentShowSeats[seatNumber];
+                        delete currentShowSeats[String(seatNumber)];
                     } else {
                         alert('عفواً، هذا المقعد مبيوع بواسطة بائع آخر ولا يمكنك التعديل عليه!');
                         return;
                     }
                 }
 
-                db.ref(`seatsData/${activeShowId}`).set(updatedShowSeats);
+                db.ref(`seatsData/${activeShowId}`).set(currentShowSeats);
             };
 
             const handleGuestSeatToggle = (seatNumber) => {
-                const seatInfo = (seatsData[activeShowId] || {})[seatNumber];
+                const seatInfo = getSeatRecord(seatsData, activeShowId, seatNumber);
                 if (seatInfo) {
                     alert(seatInfo.status === 'pending'
                         ? 'هذا المقعد قيد المراجعة والتأكيد حالياً.'
@@ -261,7 +333,7 @@
 
             const buildBookingMessage = (booking, isConfirmed = false) => {
                 const showObj = shows.find(s => Number(s.id) === Number(booking.showId));
-                const showName = showObj ? showObj.name : `حفلة #${booking.showId}`;
+                const showName = showObj ? `${showObj.name}${showObj.date ? ` (${showObj.date})` : ''}` : `حفلة #${booking.showId}`;
                 const price = showObj ? Number(showObj.price || 0) : 0;
                 const total = price * (booking.seats ? booking.seats.length : 0);
 
@@ -304,9 +376,10 @@
                 try {
                     const snap = await db.ref(`seatsData/${activeShowId}`).once('value');
                     const latestSeats = snap.exists() ? (snap.val() || {}) : {};
-                    const conflict = selectedGuestSeats.find(num => Boolean(latestSeats[num]));
+                    const conflict = selectedGuestSeats.find(num => Boolean(latestSeats[num] || latestSeats[String(num)]));
                     if (conflict) {
                         alert(`عذراً، المقعد رقم ${conflict} لم يعد متاحاً. تم تحديث الخريطة.`);
+                        setSelectedGuestSeats(prev => prev.filter(n => n !== conflict));
                         setSubmittingGuest(false);
                         return;
                     }
@@ -351,7 +424,8 @@
 
             const approvePendingBooking = async (booking) => {
                 if (!booking || booking.status !== 'pending') return;
-                const currentShowSeats = { ...(seatsData[booking.showId] || {}) };
+                const showKey = booking.showId;
+                const currentShowSeats = { ...(seatsData[showKey] || seatsData[String(showKey)] || {}) };
                 (booking.seats || []).forEach(seatNum => {
                     currentShowSeats[seatNum] = {
                         status: 'booked',
@@ -360,7 +434,7 @@
                         time: new Date().toLocaleTimeString('ar-EG')
                     };
                 });
-                await db.ref(`seatsData/${booking.showId}`).set(currentShowSeats);
+                await db.ref(`seatsData/${showKey}`).set(currentShowSeats);
                 await db.ref(`pendingBookings/${booking.id}`).update({
                     status: 'approved',
                     approvedBy: currentUser?.name || 'الإدارة',
@@ -373,13 +447,13 @@
 
             const rejectPendingBooking = async (booking) => {
                 if (!booking || booking.status !== 'pending') return;
-                const currentShowSeats = { ...(seatsData[booking.showId] || {}) };
+                const showKey = booking.showId;
+                const currentShowSeats = { ...(seatsData[showKey] || seatsData[String(showKey)] || {}) };
                 (booking.seats || []).forEach(seatNum => {
-                    if (currentShowSeats[seatNum]?.status === 'pending') {
-                        delete currentShowSeats[seatNum];
-                    }
+                    if (currentShowSeats[seatNum]?.status === 'pending') delete currentShowSeats[seatNum];
+                    if (currentShowSeats[String(seatNum)]?.status === 'pending') delete currentShowSeats[String(seatNum)];
                 });
-                await db.ref(`seatsData/${booking.showId}`).set(currentShowSeats);
+                await db.ref(`seatsData/${showKey}`).set(currentShowSeats);
                 await db.ref(`pendingBookings/${booking.id}`).update({
                     status: 'rejected',
                     rejectedBy: currentUser?.name || 'الإدارة',
@@ -388,7 +462,7 @@
             };
 
             const renderSeat = (i, isGuest = false) => {
-                const seatInfo = (seatsData[activeShowId] || {})[i];
+                const seatInfo = getSeatRecord(seatsData, activeShowId, i);
                 const isSelected = isGuest && selectedGuestSeats.includes(i);
 
                 let statusClass = 'seat-available';
@@ -397,13 +471,21 @@
                 else if (seatInfo?.status === 'booked') statusClass = 'seat-booked';
                 else if (seatInfo?.status === 'sold') statusClass = 'seat-sold';
 
+                const statusLabel = seatInfo?.status === 'sold'
+                    ? `مبيوع (${seatInfo.seller || ''})`
+                    : seatInfo?.status === 'booked'
+                        ? `محجوز (${seatInfo.seller || ''})`
+                        : seatInfo?.status === 'pending'
+                            ? 'قيد التأكيد'
+                            : 'متاح';
+
                 return (
                     <button
                         type="button"
                         key={i}
                         onClick={() => isGuest ? handleGuestSeatToggle(i) : handleSeatClick(i)}
                         className={`seat-btn ${statusClass}`}
-                        title={`كرسي ${i} - ${seatInfo ? (isGuest ? 'غير متاح' : seatInfo.seller) : 'متاح'}`}
+                        title={`كرسي ${i} - ${isGuest ? (seatInfo ? 'غير متاح' : 'متاح') : statusLabel}`}
                     >
                         {i}
                     </button>
@@ -418,10 +500,20 @@
 
             const range = (s, e) => Array.from({ length: e - s + 1 }, (_, idx) => s + idx);
 
+            const currentShowObj = shows.find(s => Number(s.id) === Number(activeShowId));
+            const currentShowPrice = currentShowObj ? Number(currentShowObj.price || 0) : 0;
+
             const renderHallMap = (isGuest = false) => (
                 <div>
                     <div className="flex flex-wrap justify-between items-center mb-3 gap-2">
-                        <h2 className="text-xs font-bold text-emerald-400">خريطة صالة مسرح راشي الدقيقة (360 كرسي)</h2>
+                        <div>
+                            <h2 className="text-xs font-bold text-emerald-400">خريطة صالة مسرح راشي الدقيقة (360 كرسي)</h2>
+                            {currentShowObj && (
+                                <p className="text-[10px] text-slate-400 mt-0.5">
+                                    الحفلة: <span className="text-slate-200 font-bold">{currentShowObj.name}</span> | التاريخ: <span className="text-emerald-300 font-bold">{currentShowObj.date || 'غير محدد'}</span>
+                                </p>
+                            )}
+                        </div>
                         <div className="flex flex-wrap gap-2 text-[10px]">
                             <div className="flex items-center gap-1"><span className="w-2.5 h-2.5 bg-slate-800 border rounded-full"></span> متاح</div>
                             {isGuest && <div className="flex items-center gap-1"><span className="w-2.5 h-2.5 bg-sky-600 rounded-full"></span> مختارك</div>}
@@ -520,8 +612,7 @@
 
             const pendingList = Object.values(pendingBookings || {}).filter(b => b && b.status === 'pending');
             const isAdminOrDev = currentUser && (currentUser.role === 'developer' || currentUser.role === 'admin');
-            const currentShowObj = shows.find(s => Number(s.id) === Number(activeShowId));
-            const currentShowPrice = currentShowObj ? Number(currentShowObj.price || 0) : 0;
+            const activeShowSeatsEntries = Object.entries(seatsData[activeShowId] || seatsData[String(activeShowId)] || {});
 
             if (!currentUser && guestMode) {
                 return (
@@ -530,74 +621,97 @@
                             <div className="bg-slate-900 p-3 rounded-2xl flex flex-wrap justify-between items-center border border-slate-800 gap-2">
                                 <div>
                                     <h1 className="text-base font-bold text-emerald-400">مسرح راشي - حجز التذاكر للجمهور</h1>
-                                    <p className="text-[10px] text-slate-400">اختر الكراسي المتاحة ثم أدخل الاسم ورقم التليفون — الحجز يتم تأكيده بواسطة الإدارة</p>
+                                    <p className="text-[10px] text-slate-400">اختر الحفلة والكراسي المتاحة ثم أدخل الاسم ورقم التليفون</p>
                                 </div>
-                                <div className="flex items-center gap-2">
-                                    <span className="text-[10px] text-slate-300">الحفلة:</span>
-                                    <select value={activeShowId} onChange={(e) => setActiveShowId(Number(e.target.value))} className="bg-slate-950 border border-slate-800 p-1.5 rounded-xl text-[11px] text-white">
-                                        {shows.map(s => <option key={s.id} value={Number(s.id)}>{s.name} ({s.price}ج)</option>)}
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <span className="text-[10px] text-slate-300">الحفلات المتاحة:</span>
+                                    <select
+                                        value={activeShowId}
+                                        onChange={(e) => {
+                                            setHasManualShowSelection(true);
+                                            setActiveShowId(Number(e.target.value));
+                                        }}
+                                        className="bg-slate-950 border border-slate-800 p-1.5 rounded-xl text-[11px] text-white"
+                                    >
+                                        {guestVisibleShows.length > 0 ? (
+                                            guestVisibleShows.map(s => (
+                                                <option key={s.id} value={Number(s.id)}>
+                                                    {formatShowOptionLabel(s)} ({s.price}ج)
+                                                </option>
+                                            ))
+                                        ) : (
+                                            <option value="">لا توجد حفلات قادمة حالياً</option>
+                                        )}
                                     </select>
                                     <button onClick={() => switchMode(false)} className="bg-slate-800 hover:bg-slate-700 text-slate-200 px-2.5 py-1.5 rounded-xl text-[10px] font-bold">دخول الإدارة</button>
                                 </div>
                             </div>
 
-                            {lastSubmittedBooking && (
-                                <div className="bg-emerald-950/50 border border-emerald-600/50 p-3.5 rounded-2xl text-xs">
-                                    <p className="font-bold text-emerald-300">✅ تم تسجيل طلبك رقم ({lastSubmittedBooking.id}) وفي انتظار تأكيد الإدارة</p>
-                                    <p className="text-slate-300 text-[11px] mt-0.5">
-                                        الاسم: {lastSubmittedBooking.fullName} | الهاتف: {lastSubmittedBooking.phone} | الكراسي: {lastSubmittedBooking.seats.join(', ')}
-                                    </p>
+                            {guestVisibleShows.length === 0 ? (
+                                <div className="bg-slate-900 p-6 rounded-2xl border border-slate-800 text-center text-xs text-slate-300">
+                                    لا توجد حفلات قادمة متاحة للحجز حالياً.
                                 </div>
+                            ) : (
+                                <>
+                                    {lastSubmittedBooking && (
+                                        <div className="bg-emerald-950/50 border border-emerald-600/50 p-3.5 rounded-2xl text-xs">
+                                            <p className="font-bold text-emerald-300">✅ تم تسجيل طلبك رقم ({lastSubmittedBooking.id}) وفي انتظار تأكيد الإدارة</p>
+                                            <p className="text-slate-300 text-[11px] mt-0.5">
+                                                الاسم: {lastSubmittedBooking.fullName} | الهاتف: {lastSubmittedBooking.phone} | الكراسي: {lastSubmittedBooking.seats.join(', ')}
+                                            </p>
+                                        </div>
+                                    )}
+
+                                    <div className="bg-slate-900 p-3 rounded-2xl border border-slate-800">
+                                        {renderHallMap(true)}
+                                    </div>
+
+                                    <form onSubmit={handleGuestSubmit} className="bg-slate-900 p-4 rounded-2xl border border-slate-800 space-y-3 text-xs">
+                                        <div className="flex flex-wrap justify-between items-center gap-2 border-b border-slate-800 pb-2">
+                                            <h3 className="font-bold text-emerald-400 text-sm">بيانات طلب الحجز</h3>
+                                            <div className="text-[11px] text-slate-300">
+                                                الكراسي المختارة ({selectedGuestSeats.length}): <span className="font-bold text-sky-400">{selectedGuestSeats.length > 0 ? selectedGuestSeats.join(', ') : 'لم يتم اختيار كراسي'}</span>
+                                                {currentShowPrice > 0 && selectedGuestSeats.length > 0 && (
+                                                    <span className="mr-2 text-emerald-400 font-bold">| الإجمالي: {selectedGuestSeats.length * currentShowPrice} جنيه</span>
+                                                )}
+                                            </div>
+                                        </div>
+
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                            <div>
+                                                <label className="block text-[11px] mb-1 text-slate-300">الاسم الكامل</label>
+                                                <input
+                                                    type="text"
+                                                    value={guestName}
+                                                    onChange={(e) => setGuestName(e.target.value)}
+                                                    placeholder="اكتب الاسم الكامل"
+                                                    className="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white text-xs"
+                                                    required
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className="block text-[11px] mb-1 text-slate-300">رقم التليفون</label>
+                                                <input
+                                                    type="tel"
+                                                    value={guestPhone}
+                                                    onChange={(e) => setGuestPhone(e.target.value)}
+                                                    placeholder="01xxxxxxxxx"
+                                                    className="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white text-xs"
+                                                    required
+                                                />
+                                            </div>
+                                        </div>
+
+                                        <button
+                                            type="submit"
+                                            disabled={submittingGuest}
+                                            className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white p-2.5 rounded-xl font-bold text-xs"
+                                        >
+                                            {submittingGuest ? 'جاري إرسال الطلب...' : 'إرسال طلب الحجز (بانتظار التأكيد)'}
+                                        </button>
+                                    </form>
+                                </>
                             )}
-
-                            <div className="bg-slate-900 p-3 rounded-2xl border border-slate-800">
-                                {renderHallMap(true)}
-                            </div>
-
-                            <form onSubmit={handleGuestSubmit} className="bg-slate-900 p-4 rounded-2xl border border-slate-800 space-y-3 text-xs">
-                                <div className="flex flex-wrap justify-between items-center gap-2 border-b border-slate-800 pb-2">
-                                    <h3 className="font-bold text-emerald-400 text-sm">بيانات طلب الحجز</h3>
-                                    <div className="text-[11px] text-slate-300">
-                                        الكراسي المختارة ({selectedGuestSeats.length}): <span className="font-bold text-sky-400">{selectedGuestSeats.length > 0 ? selectedGuestSeats.join(', ') : 'لم يتم اختيار كراسي'}</span>
-                                        {currentShowPrice > 0 && selectedGuestSeats.length > 0 && (
-                                            <span className="mr-2 text-emerald-400 font-bold">| الإجمالي: {selectedGuestSeats.length * currentShowPrice} جنيه</span>
-                                        )}
-                                    </div>
-                                </div>
-
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                    <div>
-                                        <label className="block text-[11px] mb-1 text-slate-300">الاسم الكامل</label>
-                                        <input
-                                            type="text"
-                                            value={guestName}
-                                            onChange={(e) => setGuestName(e.target.value)}
-                                            placeholder="اكتب الاسم الكامل"
-                                            className="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white text-xs"
-                                            required
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className="block text-[11px] mb-1 text-slate-300">رقم التليفون</label>
-                                        <input
-                                            type="tel"
-                                            value={guestPhone}
-                                            onChange={(e) => setGuestPhone(e.target.value)}
-                                            placeholder="01xxxxxxxxx"
-                                            className="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white text-xs"
-                                            required
-                                        />
-                                    </div>
-                                </div>
-
-                                <button
-                                    type="submit"
-                                    disabled={submittingGuest}
-                                    className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white p-2.5 rounded-xl font-bold text-xs"
-                                >
-                                    {submittingGuest ? 'جاري إرسال الطلب...' : 'إرسال طلب الحجز (بانتظار التأكيد)'}
-                                </button>
-                            </form>
                         </div>
                     </div>
                 );
@@ -637,10 +751,21 @@
                                     <h1 className="text-base font-bold text-emerald-400">مسرح راشي (Light Team)</h1>
                                     <p className="text-[10px] text-slate-400">مرحباً، {currentUser.name} {currentUser.role === 'developer' ? '(المطور الرئيسي)' : currentUser.role === 'admin' ? '(مدير)' : ''}</p>
                                 </div>
-                                <div className="flex items-center gap-2 max-w-xs">
+                                <div className="flex items-center gap-2 max-w-md">
                                     <span className="text-[10px] text-slate-300">الحفلة:</span>
-                                    <select value={activeShowId} onChange={(e) => setActiveShowId(Number(e.target.value))} className="bg-slate-950 border border-slate-800 p-1.5 rounded-xl text-[11px] text-white max-w-[150px]">
-                                        {shows.map(s => <option key={s.id} value={Number(s.id)}>{s.name}</option>)}
+                                    <select
+                                        value={activeShowId}
+                                        onChange={(e) => {
+                                            setHasManualShowSelection(true);
+                                            setActiveShowId(Number(e.target.value));
+                                        }}
+                                        className="bg-slate-950 border border-slate-800 p-1.5 rounded-xl text-[11px] text-white max-w-[260px]"
+                                    >
+                                        {shows.map(s => (
+                                            <option key={s.id} value={Number(s.id)}>
+                                                {formatShowOptionLabel(s)}
+                                            </option>
+                                        ))}
                                     </select>
                                 </div>
                                 <div className="flex items-center gap-1.5">
@@ -686,7 +811,7 @@
                                                         <div className="space-y-1">
                                                             <p className="font-bold text-white text-sm">{b.fullName} <span className="text-emerald-400 text-xs">({b.phone})</span></p>
                                                             <p className="text-slate-400 text-[11px]">
-                                                                الحفلة: <span className="text-slate-200">{showItem ? showItem.name : `#${b.showId}`}</span> | الكراسي: <span className="text-amber-300 font-bold">{(b.seats || []).join(', ')}</span>
+                                                                الحفلة: <span className="text-slate-200">{showItem ? formatShowOptionLabel(showItem) : `#${b.showId}`}</span> | الكراسي: <span className="text-amber-300 font-bold">{(b.seats || []).join(', ')}</span>
                                                             </p>
                                                             <p className="text-slate-500 text-[10px]">وقت الطلب: {b.createdAt}</p>
                                                         </div>
@@ -716,7 +841,7 @@
                                         <h2 className="text-base font-bold text-emerald-400">📊 تقارير مبيعات وحجوزات التذاكر التفصيلية</h2>
                                         <div className="space-y-3">
                                             {users.map(user => {
-                                                const userShowSeats = Object.entries(seatsData[activeShowId] || {}).filter(([_, info]) => info.username === user.username);
+                                                const userShowSeats = activeShowSeatsEntries.filter(([_, info]) => info && info.username === user.username);
                                                 const bookedSeats = userShowSeats.filter(([_, info]) => info.status === 'booked').map(([num]) => num);
                                                 const soldSeats = userShowSeats.filter(([_, info]) => info.status === 'sold').map(([num]) => num);
 
@@ -747,10 +872,9 @@
                                     <div className="space-y-4 text-xs">
                                         <h2 className="text-base font-bold text-emerald-400">💰 المالية وتتبع حسابات البائعين</h2>
                                         {users.filter(u => u.role !== 'developer').map(user => {
-                                            const currentShow = shows.find(s => Number(s.id) === Number(activeShowId));
-                                            const ticketPrice = currentShow ? currentShow.price : 50;
+                                            const ticketPrice = currentShowPrice || 50;
 
-                                            const userShowSeats = Object.values(seatsData[activeShowId] || {}).filter(info => info.username === user.username);
+                                            const userShowSeats = activeShowSeatsEntries.map(([_, info]) => info).filter(info => info && info.username === user.username);
                                             const bookedCount = userShowSeats.filter(info => info.status === 'booked').length;
                                             const soldCount = userShowSeats.filter(info => info.status === 'sold').length;
 
@@ -880,21 +1004,26 @@
                                         </div>
 
                                         <div className="space-y-2">
-                                            {shows.map(s => (
-                                                <div key={s.id} className="bg-slate-950 p-3 rounded-xl border border-slate-800 flex justify-between items-center">
-                                                    <div>
-                                                        <span className="font-bold text-white">{s.name}</span>
-                                                        <span className="text-slate-400 mr-2">({s.date}) - السعر: {s.price}ج</span>
+                                            {shows.map(s => {
+                                                const isExpired = !isShowUpcomingOrToday(s);
+                                                return (
+                                                    <div key={s.id} className="bg-slate-950 p-3 rounded-xl border border-slate-800 flex justify-between items-center gap-2">
+                                                        <div>
+                                                            <span className="font-bold text-white">{s.name}</span>
+                                                            <span className="text-emerald-300 font-bold mr-2">📅 {s.date || 'بدون تاريخ'}</span>
+                                                            <span className="text-slate-400 mr-2">- السعر: {s.price}ج</span>
+                                                            {isExpired && <span className="text-amber-400 text-[10px] mr-2">(منتهية — مخفية عن الجمهور)</span>}
+                                                        </div>
+                                                        {shows.length > 1 && (
+                                                            <button onClick={() => {
+                                                                if (confirm('هل أنت متأكد من حذف الحفلة؟')) {
+                                                                    db.ref('shows').set(shows.filter(x => Number(x.id) !== Number(s.id)));
+                                                                }
+                                                            }} className="bg-red-600/20 text-red-400 px-3 py-1 rounded border border-red-600/30">حذف</button>
+                                                        )}
                                                     </div>
-                                                    {shows.length > 1 && (
-                                                        <button onClick={() => {
-                                                            if (confirm('هل أنت متأكد من حذف الحفلة؟')) {
-                                                                db.ref('shows').set(shows.filter(x => Number(x.id) !== Number(s.id)));
-                                                            }
-                                                        }} className="bg-red-600/20 text-red-400 px-3 py-1 rounded border border-red-600/30">حذف</button>
-                                                    )}
-                                                </div>
-                                            ))}
+                                                );
+                                            })}
                                         </div>
                                     </div>
                                 )}
