@@ -41,6 +41,27 @@
         const INSTAPAY_LINK = "https://ipn.eg/S/bishoyemadlabib/instapay/9DENKJ";
         const INSTAPAY_HANDLE = "bishoyemadlabib@instapay";
 
+        const DEFAULT_PERMS = { seats: true, pending: false, reports: true, finances: false, users: false, shows: false };
+        const DEV_PERMS = { seats: true, pending: true, reports: true, finances: true, users: true, shows: true };
+
+        const DEFAULT_HALL_LAYOUT = {
+            rightWing: [
+                [247, 252], [253, 258], [259, 264], [265, 270], [271, 276],
+                [277, 282], [283, 288], [289, 294], [295, 299]
+            ],
+            rightBack: [[357, 358, 359, 360]],
+            center: [
+                [1, 16], [17, 34], [35, 54], [55, 73], [74, 93], [94, 112],
+                [113, 132], [133, 151], [152, 170], [171, 189], [190, 209],
+                [210, 229], [230, 246]
+            ],
+            leftWing: [
+                [304, 309], [310, 315], [316, 321], [322, 327], [328, 333],
+                [334, 339], [340, 345], [346, 351], [352, 356]
+            ],
+            leftBack: [[300, 301, 302, 303]]
+        };
+
         const firebaseConfig = {
             apiKey: "AIzaSyCkpEibCvqlv6BAqlPYERBlvzL11xAa02w",
             authDomain: "rashi-theater.firebaseapp.com",
@@ -113,14 +134,49 @@
             return digits;
         }
 
-        function getSeatRecord(seatsData, showId, seatNumber) {
+        function getSeatRecord(seatsData, showId, seatCode) {
             const showSeats = seatsData?.[showId] || seatsData?.[String(showId)] || {};
-            return showSeats[seatNumber] || showSeats[String(seatNumber)] || null;
+            return showSeats[seatCode] || showSeats[String(seatCode)] || null;
         }
 
         function formatShowOptionLabel(show) {
             const dateText = show.date ? ` — ${show.date}` : ' — بدون تاريخ';
             return `${show.name}${dateText}`;
+        }
+
+        function expandRowSpec(spec) {
+            if (!Array.isArray(spec)) return [];
+            if (spec.length === 2 && spec.every(n => typeof n === 'number') && spec[1] - spec[0] >= 4) {
+                const [s, e] = spec;
+                return Array.from({ length: Math.max(0, e - s + 1) }, (_, idx) => String(s + idx));
+            }
+            return spec.map(v => String(v ?? '').trim()).filter(Boolean);
+        }
+
+        function normalizeHallLayout(raw) {
+            if (!raw || typeof raw !== 'object') return {
+                rightWing: DEFAULT_HALL_LAYOUT.rightWing.map(expandRowSpec),
+                rightBack: DEFAULT_HALL_LAYOUT.rightBack.map(expandRowSpec),
+                center: DEFAULT_HALL_LAYOUT.center.map(expandRowSpec),
+                leftWing: DEFAULT_HALL_LAYOUT.leftWing.map(expandRowSpec),
+                leftBack: DEFAULT_HALL_LAYOUT.leftBack.map(expandRowSpec)
+            };
+            const toRows = (val, fallback) => {
+                const fallbackRows = fallback.map(expandRowSpec);
+                if (!val) return fallbackRows;
+                const list = Array.isArray(val) ? val : Object.values(val);
+                const rows = list
+                    .map(r => expandRowSpec(Array.isArray(r) ? r : (r ? Object.values(r) : [])))
+                    .filter(r => r.length > 0);
+                return rows.length > 0 ? rows : fallbackRows;
+            };
+            return {
+                rightWing: toRows(raw.rightWing, DEFAULT_HALL_LAYOUT.rightWing),
+                rightBack: toRows(raw.rightBack, DEFAULT_HALL_LAYOUT.rightBack),
+                center: toRows(raw.center, DEFAULT_HALL_LAYOUT.center),
+                leftWing: toRows(raw.leftWing, DEFAULT_HALL_LAYOUT.leftWing),
+                leftBack: toRows(raw.leftBack, DEFAULT_HALL_LAYOUT.leftBack)
+            };
         }
 
         function compressImageToDataUrl(file, maxWidth = 800, quality = 0.72) {
@@ -154,11 +210,12 @@
 
             const [shows, setShowList] = React.useState([{ id: 1, name: 'حفلة الافتتاح الكبرى', date: '2026-11-15', price: 50 }]);
             const [users, setUsers] = React.useState([
-                { username: 'developer', name: 'المطور الرئيسي', pass: '123456', role: 'developer', permissions: { seats: true, reports: true, finances: true, users: true, shows: true } }
+                { username: 'developer', name: 'المطور الرئيسي', pass: '123456', role: 'developer', permissions: DEV_PERMS }
             ]);
             const [seatsData, setSeatsData] = React.useState({});
             const [payments, setPayments] = React.useState({});
             const [pendingBookings, setPendingBookings] = React.useState({});
+            const [hallLayout, setHallLayout] = React.useState(() => normalizeHallLayout(null));
 
             const [selectedGuestSeats, setSelectedGuestSeats] = React.useState([]);
             const [guestName, setGuestName] = React.useState('');
@@ -178,12 +235,18 @@
             const [newName, setNewName] = React.useState('');
             const [newPass, setNewPass] = React.useState('');
             const [newRole, setNewRole] = React.useState('user');
-            const [newPerms, setNewPerms] = React.useState({ seats: true, reports: true, finances: false, users: false, shows: false });
+            const [newPerms, setNewPerms] = React.useState(DEFAULT_PERMS);
             const [editingUser, setEditingUser] = React.useState(null);
 
             const [newShowName, setNewShowName] = React.useState('');
             const [newShowDate, setNewShowDate] = React.useState('');
             const [newShowPrice, setNewShowPrice] = React.useState(50);
+
+            const [seatToMove, setSeatToMove] = React.useState('');
+            const [targetSection, setTargetSection] = React.useState('center');
+            const [targetRowIndex, setTargetRowIndex] = React.useState(0);
+            const [seatOldNumber, setSeatOldNumber] = React.useState('');
+            const [seatNewNumber, setSeatNewNumber] = React.useState('');
 
             const guestVisibleShows = React.useMemo(
                 () => shows.filter(isShowUpcomingOrToday),
@@ -257,10 +320,14 @@
                         const list = Array.isArray(raw) ? raw : Object.values(raw);
                         const cleaned = list
                             .filter(u => u && typeof u === 'object')
-                            .map((u, idx) => (idx === 0 || u.role === 'developer' || String(u.username || '').toLowerCase() === 'developer')
-                                ? { ...u, role: 'developer' }
-                                : u
-                            );
+                            .map((u, idx) => {
+                                const isDev = idx === 0 || u.role === 'developer' || String(u.username || '').toLowerCase() === 'developer';
+                                return {
+                                    ...u,
+                                    role: isDev ? 'developer' : (u.role || 'user'),
+                                    permissions: isDev ? DEV_PERMS : { ...DEFAULT_PERMS, ...(u.permissions || {}) }
+                                };
+                            });
                         if (cleaned.length > 0) setUsers(cleaned);
                     }
                 });
@@ -268,6 +335,9 @@
                 db.ref('seatsData').on('value', s => setSeatsData(s.exists() ? (s.val() || {}) : {}));
                 db.ref('payments').on('value', s => setPayments(s.exists() ? (s.val() || {}) : {}));
                 db.ref('pendingBookings').on('value', s => setPendingBookings(s.exists() ? (s.val() || {}) : {}));
+                db.ref('hallLayout').on('value', s => {
+                    if (s.exists()) setHallLayout(normalizeHallLayout(s.val()));
+                });
             }, []);
 
             React.useEffect(() => {
@@ -306,11 +376,14 @@
                 }
             };
 
-            const handleSeatClick = (seatNumber) => {
-                if (!currentUser || !currentUser.permissions.seats) return;
+            const isDeveloperUser = Boolean(currentUser && (currentUser.role === 'developer' || String(currentUser.username || '').toLowerCase() === 'developer'));
+            const userPerms = isDeveloperUser ? DEV_PERMS : { ...DEFAULT_PERMS, ...(currentUser?.permissions || {}) };
+
+            const handleSeatClick = (seatCode) => {
+                if (!currentUser || !userPerms.seats) return;
                 const currentShowSeats = { ...(seatsData[activeShowId] || seatsData[String(activeShowId)] || {}) };
-                const currentSeat = currentShowSeats[seatNumber] || currentShowSeats[String(seatNumber)];
-                const isAdminOrDev = currentUser.role === 'developer' || currentUser.role === 'admin';
+                const currentSeat = currentShowSeats[seatCode] || currentShowSeats[String(seatCode)];
+                const isAdminOrDev = isDeveloperUser || currentUser.role === 'admin';
 
                 if (currentSeat?.status === 'pending') {
                     alert('هذا المقعد قيد انتظار تأكيد حجز أونلاين؛ راجع تبويب "طلبات الحجز" لتأكيده أو رفضه.');
@@ -318,7 +391,7 @@
                 }
 
                 if (!currentSeat) {
-                    currentShowSeats[seatNumber] = {
+                    currentShowSeats[seatCode] = {
                         status: 'booked',
                         seller: currentUser.name,
                         username: currentUser.username,
@@ -326,7 +399,7 @@
                     };
                 } else if (currentSeat.status === 'booked') {
                     if (currentSeat.username === currentUser.username || isAdminOrDev) {
-                        currentShowSeats[seatNumber] = {
+                        currentShowSeats[seatCode] = {
                             status: 'sold',
                             seller: currentUser.name,
                             username: currentUser.username,
@@ -338,8 +411,8 @@
                     }
                 } else if (currentSeat.status === 'sold') {
                     if (currentSeat.username === currentUser.username || isAdminOrDev) {
-                        delete currentShowSeats[seatNumber];
-                        delete currentShowSeats[String(seatNumber)];
+                        delete currentShowSeats[seatCode];
+                        delete currentShowSeats[String(seatCode)];
                     } else {
                         alert('عفواً، هذا المقعد مبيوع بواسطة بائع آخر ولا يمكنك التعديل عليه!');
                         return;
@@ -349,8 +422,8 @@
                 db.ref(`seatsData/${activeShowId}`).set(currentShowSeats);
             };
 
-            const handleGuestSeatToggle = (seatNumber) => {
-                const seatInfo = getSeatRecord(seatsData, activeShowId, seatNumber);
+            const handleGuestSeatToggle = (seatCode) => {
+                const seatInfo = getSeatRecord(seatsData, activeShowId, seatCode);
                 if (seatInfo) {
                     alert(seatInfo.status === 'pending'
                         ? 'هذا المقعد قيد المراجعة والتأكيد حالياً.'
@@ -359,9 +432,9 @@
                     return;
                 }
                 setSelectedGuestSeats(prev =>
-                    prev.includes(seatNumber)
-                        ? prev.filter(n => n !== seatNumber)
-                        : [...prev, seatNumber].sort((a, b) => a - b)
+                    prev.includes(seatCode)
+                        ? prev.filter(n => n !== seatCode)
+                        : [...prev, seatCode]
                 );
             };
 
@@ -431,7 +504,7 @@
                 try {
                     const snap = await db.ref(`seatsData/${activeShowId}`).once('value');
                     const latestSeats = snap.exists() ? (snap.val() || {}) : {};
-                    const conflict = selectedGuestSeats.find(num => Boolean(latestSeats[num] || latestSeats[String(num)]));
+                    const conflict = selectedGuestSeats.find(code => Boolean(latestSeats[code] || latestSeats[String(code)]));
                     if (conflict) {
                         alert(`عذراً، المقعد رقم ${conflict} لم يعد متاحاً. تم تحديث الخريطة.`);
                         setSelectedGuestSeats(prev => prev.filter(n => n !== conflict));
@@ -455,8 +528,8 @@
                     };
 
                     const updatedShowSeats = { ...latestSeats };
-                    selectedGuestSeats.forEach(seatNum => {
-                        updatedShowSeats[seatNum] = {
+                    selectedGuestSeats.forEach(seatCode => {
+                        updatedShowSeats[seatCode] = {
                             status: 'pending',
                             seller: `قيد التأكيد: ${cleanName}`,
                             username: `guest_${bookingId}`,
@@ -486,8 +559,8 @@
                 if (!booking || booking.status !== 'pending') return;
                 const showKey = booking.showId;
                 const currentShowSeats = { ...(seatsData[showKey] || seatsData[String(showKey)] || {}) };
-                (booking.seats || []).forEach(seatNum => {
-                    currentShowSeats[seatNum] = {
+                (booking.seats || []).forEach(seatCode => {
+                    currentShowSeats[seatCode] = {
                         status: 'booked',
                         seller: `${booking.fullName} (${booking.phone})`,
                         username: currentUser?.username || 'admin',
@@ -495,21 +568,25 @@
                     };
                 });
 
+                const waUrl = getWhatsappUrlForBooking(booking, true);
+
                 await db.ref(`seatsData/${showKey}`).set(currentShowSeats);
                 await db.ref(`pendingBookings/${booking.id}`).update({
                     status: 'approved',
                     approvedBy: currentUser?.name || 'الإدارة',
                     approvedAt: new Date().toLocaleString('ar-EG')
                 });
+
+                window.location.href = waUrl;
             };
 
             const rejectPendingBooking = async (booking) => {
                 if (!booking || booking.status !== 'pending') return;
                 const showKey = booking.showId;
                 const currentShowSeats = { ...(seatsData[showKey] || seatsData[String(showKey)] || {}) };
-                (booking.seats || []).forEach(seatNum => {
-                    if (currentShowSeats[seatNum]?.status === 'pending') delete currentShowSeats[seatNum];
-                    if (currentShowSeats[String(seatNum)]?.status === 'pending') delete currentShowSeats[String(seatNum)];
+                (booking.seats || []).forEach(seatCode => {
+                    if (currentShowSeats[seatCode]?.status === 'pending') delete currentShowSeats[seatCode];
+                    if (currentShowSeats[String(seatCode)]?.status === 'pending') delete currentShowSeats[String(seatCode)];
                 });
                 await db.ref(`seatsData/${showKey}`).set(currentShowSeats);
                 await db.ref(`pendingBookings/${booking.id}`).update({
@@ -519,9 +596,93 @@
                 });
             };
 
-            const renderSeat = (i, isGuest = false) => {
-                const seatInfo = getSeatRecord(seatsData, activeShowId, i);
-                const isSelected = isGuest && selectedGuestSeats.includes(i);
+            const handleMoveSeatInLayout = () => {
+                if (!isDeveloperUser) return;
+                const seatCode = String(seatToMove || '').trim();
+                if (!seatCode) {
+                    alert('أدخل رقم أو رمز الكرسي المراد نقله.');
+                    return;
+                }
+                const next = {
+                    rightWing: hallLayout.rightWing.map(r => r.filter(n => String(n) !== seatCode)),
+                    rightBack: hallLayout.rightBack.map(r => r.filter(n => String(n) !== seatCode)),
+                    center: hallLayout.center.map(r => r.filter(n => String(n) !== seatCode)),
+                    leftWing: hallLayout.leftWing.map(r => r.filter(n => String(n) !== seatCode)),
+                    leftBack: hallLayout.leftBack.map(r => r.filter(n => String(n) !== seatCode))
+                };
+                const sectionRows = next[targetSection] || [];
+                const safeRowIdx = Math.max(0, Math.min(Number(targetRowIndex) || 0, sectionRows.length - 1));
+                if (sectionRows[safeRowIdx]) {
+                    sectionRows[safeRowIdx] = [...sectionRows[safeRowIdx], seatCode];
+                }
+                db.ref('hallLayout').set(next);
+                setSeatToMove('');
+                alert(`تم نقل الكرسي (${seatCode}) وحفظ التوزيع!`);
+            };
+
+            const handleRenameSeatNumber = async () => {
+                if (!isDeveloperUser) return;
+                const oldCode = String(seatOldNumber || '').trim();
+                const newCode = String(seatNewNumber || '').trim();
+                if (!oldCode || !newCode) {
+                    alert('أدخل رقم الكرسي الحالي والرقم الجديد.');
+                    return;
+                }
+                if (oldCode === newCode) {
+                    alert('الرقم الجديد مطابق للرقم الحالي.');
+                    return;
+                }
+
+                const nextLayout = {
+                    rightWing: hallLayout.rightWing.map(r => r.map(n => (String(n) === oldCode ? newCode : String(n)))),
+                    rightBack: hallLayout.rightBack.map(r => r.map(n => (String(n) === oldCode ? newCode : String(n)))),
+                    center: hallLayout.center.map(r => r.map(n => (String(n) === oldCode ? newCode : String(n)))),
+                    leftWing: hallLayout.leftWing.map(r => r.map(n => (String(n) === oldCode ? newCode : String(n)))),
+                    leftBack: hallLayout.leftBack.map(r => r.map(n => (String(n) === oldCode ? newCode : String(n))))
+                };
+
+                await db.ref('hallLayout').set(nextLayout);
+
+                const updatedSeatsData = { ...(seatsData || {}) };
+                let changedSeatsData = false;
+                Object.keys(updatedSeatsData).forEach(showKey => {
+                    const showMap = { ...(updatedSeatsData[showKey] || {}) };
+                    if (showMap[oldCode]) {
+                        showMap[newCode] = showMap[oldCode];
+                        delete showMap[oldCode];
+                        updatedSeatsData[showKey] = showMap;
+                        changedSeatsData = true;
+                    }
+                });
+                if (changedSeatsData) {
+                    await db.ref('seatsData').set(updatedSeatsData);
+                }
+
+                const updatedPending = { ...(pendingBookings || {}) };
+                let changedPending = false;
+                Object.keys(updatedPending).forEach(bKey => {
+                    const bObj = updatedPending[bKey];
+                    if (bObj && Array.isArray(bObj.seats) && bObj.seats.some(s => String(s) === oldCode)) {
+                        updatedPending[bKey] = {
+                            ...bObj,
+                            seats: bObj.seats.map(s => (String(s) === oldCode ? newCode : String(s)))
+                        };
+                        changedPending = true;
+                    }
+                });
+                if (changedPending) {
+                    await db.ref('pendingBookings').set(updatedPending);
+                }
+
+                setSeatOldNumber('');
+                setSeatNewNumber('');
+                alert(`تم تغيير رقم الكرسي من (${oldCode}) إلى (${newCode}) بنجاح!`);
+            };
+
+            const renderSeat = (code, isGuest = false) => {
+                const seatCode = String(code);
+                const seatInfo = getSeatRecord(seatsData, activeShowId, seatCode);
+                const isSelected = isGuest && selectedGuestSeats.includes(seatCode);
 
                 let statusClass = 'seat-available';
                 if (isSelected) statusClass = 'seat-selected';
@@ -540,12 +701,12 @@
                 return (
                     <button
                         type="button"
-                        key={i}
-                        onClick={() => isGuest ? handleGuestSeatToggle(i) : handleSeatClick(i)}
+                        key={seatCode}
+                        onClick={() => isGuest ? handleGuestSeatToggle(seatCode) : handleSeatClick(seatCode)}
                         className={`seat-btn ${statusClass}`}
-                        title={`كرسي ${i} - ${isGuest ? (seatInfo ? 'غير متاح' : 'متاح') : statusLabel}`}
+                        title={`كرسي ${seatCode} - ${isGuest ? (seatInfo ? 'غير متاح' : 'متاح') : statusLabel}`}
                     >
-                        {i}
+                        {seatCode}
                     </button>
                 );
             };
@@ -556,8 +717,6 @@
                 </div>
             );
 
-            const range = (s, e) => Array.from({ length: e - s + 1 }, (_, idx) => s + idx);
-
             const currentShowObj = shows.find(s => Number(s.id) === Number(activeShowId));
             const currentShowPrice = currentShowObj ? Number(currentShowObj.price || 0) : 0;
 
@@ -565,7 +724,7 @@
                 <div>
                     <div className="flex flex-wrap justify-between items-center mb-3 gap-2">
                         <div>
-                            <h2 className="text-xs font-bold text-emerald-400">خريطة صالة مسرح راشي الدقيقة (360 كرسي)</h2>
+                            <h2 className="text-xs font-bold text-emerald-400">خريطة صالة مسرح راشي الدقيقة</h2>
                             {currentShowObj && (
                                 <p className="text-[10px] text-slate-400 mt-0.5">
                                     الحفلة: <span className="text-slate-200 font-bold">{currentShowObj.name}</span> | التاريخ: <span className="text-emerald-300 font-bold">{currentShowObj.date || 'غير محدد'}</span>
@@ -589,54 +748,24 @@
                         <div className="inline-flex min-w-[900px] w-full bg-slate-950 p-4 rounded-2xl border border-slate-800 justify-between items-start gap-2">
                             <div className="w-44 border border-slate-800 p-2 rounded-xl bg-slate-900/40 text-center flex-shrink-0 space-y-1">
                                 <p className="text-[10px] text-emerald-400 font-bold mb-1">الجناح الأيمن</p>
-                                {renderRow(range(247, 252), isGuest)}
-                                {renderRow(range(253, 258), isGuest)}
-                                {renderRow(range(259, 264), isGuest)}
-                                {renderRow(range(265, 270), isGuest)}
-                                {renderRow(range(271, 276), isGuest)}
-                                {renderRow(range(277, 282), isGuest)}
-                                {renderRow(range(283, 288), isGuest)}
-                                {renderRow(range(289, 294), isGuest)}
-                                {renderRow(range(295, 299), isGuest)}
-
+                                {hallLayout.rightWing.map((row, idx) => <React.Fragment key={`rw-${idx}`}>{renderRow(row, isGuest)}</React.Fragment>)}
                                 <div className="pt-3 border-t border-slate-800/80">
                                     <p className="text-[9px] text-slate-400 mb-1">خلفي أيمن</p>
-                                    {renderRow([357, 358, 359, 360], isGuest)}
+                                    {hallLayout.rightBack.map((row, idx) => <React.Fragment key={`rb-${idx}`}>{renderRow(row, isGuest)}</React.Fragment>)}
                                 </div>
                             </div>
 
                             <div className="flex-1 border border-slate-800 p-2 rounded-xl bg-slate-900/60 text-center mx-1 space-y-1">
                                 <p className="text-[11px] text-emerald-400 font-bold mb-1">القطاع الأوسط (الصالة الرئيسية)</p>
-                                {renderRow(range(1, 16), isGuest)}
-                                {renderRow(range(17, 34), isGuest)}
-                                {renderRow(range(35, 54), isGuest)}
-                                {renderRow(range(55, 73), isGuest)}
-                                {renderRow(range(74, 93), isGuest)}
-                                {renderRow(range(94, 112), isGuest)}
-                                {renderRow(range(113, 132), isGuest)}
-                                {renderRow(range(133, 151), isGuest)}
-                                {renderRow(range(152, 170), isGuest)}
-                                {renderRow(range(171, 189), isGuest)}
-                                {renderRow(range(190, 209), isGuest)}
-                                {renderRow(range(210, 229), isGuest)}
-                                {renderRow(range(230, 246), isGuest)}
+                                {hallLayout.center.map((row, idx) => <React.Fragment key={`c-${idx}`}>{renderRow(row, isGuest)}</React.Fragment>)}
                             </div>
 
                             <div className="w-44 border border-slate-800 p-2 rounded-xl bg-slate-900/40 text-center flex-shrink-0 space-y-1">
                                 <p className="text-[10px] text-emerald-400 font-bold mb-1">الجناح الأيسر</p>
-                                {renderRow(range(304, 309), isGuest)}
-                                {renderRow(range(310, 315), isGuest)}
-                                {renderRow(range(316, 321), isGuest)}
-                                {renderRow(range(322, 327), isGuest)}
-                                {renderRow(range(328, 333), isGuest)}
-                                {renderRow(range(334, 339), isGuest)}
-                                {renderRow(range(340, 345), isGuest)}
-                                {renderRow(range(346, 351), isGuest)}
-                                {renderRow(range(352, 356), isGuest)}
-
+                                {hallLayout.leftWing.map((row, idx) => <React.Fragment key={`lw-${idx}`}>{renderRow(row, isGuest)}</React.Fragment>)}
                                 <div className="pt-3 border-t border-slate-800/80">
                                     <p className="text-[9px] text-slate-400 mb-1">خلفي أيسر</p>
-                                    {renderRow([300, 301, 302, 303], isGuest)}
+                                    {hallLayout.leftBack.map((row, idx) => <React.Fragment key={`lb-${idx}`}>{renderRow(row, isGuest)}</React.Fragment>)}
                                 </div>
                             </div>
                         </div>
@@ -645,13 +774,14 @@
             );
 
             const startEditUser = (u) => {
+                if (!isDeveloperUser) return alert('هذا القسم متاح للمطور فقط!');
                 if (u.username === 'developer' || u.role === 'developer') return alert('لا يمكن تعديل حساب المطور الرئيسي!');
                 setEditingUser(u.username);
                 setNewUsername(u.username);
                 setNewName(u.name);
                 setNewPass(String(u.pass ?? ''));
-                setNewRole(u.role);
-                setNewPerms(u.permissions || { seats: true, reports: true, finances: false, users: false, shows: false });
+                setNewRole(u.role || 'user');
+                setNewPerms({ ...DEFAULT_PERMS, ...(u.permissions || {}) });
             };
 
             const saveEditedUser = () => {
@@ -660,16 +790,16 @@
                     name: newName,
                     pass: String(newPass),
                     role: newRole,
-                    permissions: newPerms
+                    permissions: { ...DEFAULT_PERMS, ...newPerms }
                 } : u);
                 db.ref('users').set(updated);
                 setEditingUser(null);
                 setNewUsername(''); setNewName(''); setNewPass('');
-                alert('تم تعديل بيانات الحساب بنجاح!');
+                setNewPerms(DEFAULT_PERMS);
+                alert('تم تعديل بيانات الحساب وصلاحياته بنجاح!');
             };
 
             const pendingList = Object.values(pendingBookings || {}).filter(b => b && b.status === 'pending');
-            const isAdminOrDev = currentUser && (currentUser.role === 'developer' || currentUser.role === 'admin');
             const activeShowSeatsEntries = Object.entries(seatsData[activeShowId] || seatsData[String(activeShowId)] || {});
 
             if (!currentUser && guestMode) {
@@ -849,7 +979,7 @@
                             <div className="bg-slate-900 p-3 rounded-2xl flex flex-wrap justify-between items-center border border-slate-800 gap-2">
                                 <div>
                                     <h1 className="text-base font-bold text-emerald-400">مسرح راشي (Light Team)</h1>
-                                    <p className="text-[10px] text-slate-400">مرحباً، {currentUser.name} {currentUser.role === 'developer' ? '(المطور الرئيسي)' : currentUser.role === 'admin' ? '(مدير)' : ''}</p>
+                                    <p className="text-[10px] text-slate-400">مرحباً، {currentUser.name} {isDeveloperUser ? '(المطور الرئيسي)' : currentUser.role === 'admin' ? '(مدير)' : ''}</p>
                                 </div>
                                 <div className="flex items-center gap-2 max-w-md">
                                     <span className="text-[10px] text-slate-300">الحفلة:</span>
@@ -877,23 +1007,24 @@
                             </div>
 
                             <div className="flex flex-wrap gap-1.5 bg-slate-900 p-2 rounded-2xl border border-slate-800 text-[11px]">
-                                {currentUser.permissions.seats && <button onClick={() => setActiveTab('seats')} className={`px-2.5 py-1.5 rounded-xl font-bold ${activeTab === 'seats' ? 'bg-emerald-600 text-white' : 'text-slate-400'}`}>🎟️ الخريطة</button>}
-                                {isAdminOrDev && (
+                                {userPerms.seats && <button onClick={() => setActiveTab('seats')} className={`px-2.5 py-1.5 rounded-xl font-bold ${activeTab === 'seats' ? 'bg-emerald-600 text-white' : 'text-slate-400'}`}>🎟️ الخريطة</button>}
+                                {userPerms.pending && (
                                     <button onClick={() => setActiveTab('pending')} className={`px-2.5 py-1.5 rounded-xl font-bold ${activeTab === 'pending' ? 'bg-amber-600 text-white' : 'text-amber-300'}`}>
                                         ⏳ طلبات الحجز ({pendingList.length})
                                     </button>
                                 )}
-                                {currentUser.permissions.reports && <button onClick={() => setActiveTab('reports')} className={`px-2.5 py-1.5 rounded-xl font-bold ${activeTab === 'reports' ? 'bg-emerald-600 text-white' : 'text-slate-400'}`}>📊 التقارير</button>}
-                                {currentUser.permissions.finances && <button onClick={() => setActiveTab('finances')} className={`px-2.5 py-1.5 rounded-xl font-bold ${activeTab === 'finances' ? 'bg-emerald-600 text-white' : 'text-slate-400'}`}>💰 المالية</button>}
-                                {currentUser.role === 'developer' && <button onClick={() => setActiveTab('users')} className={`px-2.5 py-1.5 rounded-xl font-bold ${activeTab === 'users' ? 'bg-emerald-600 text-white' : 'text-slate-400'}`}>👥 إدارة المستخدمين</button>}
-                                {(currentUser.role === 'developer' || currentUser.role === 'admin' || currentUser.permissions.shows) && <button onClick={() => setActiveTab('shows')} className={`px-2.5 py-1.5 rounded-xl font-bold ${activeTab === 'shows' ? 'bg-emerald-600 text-white' : 'text-slate-400'}`}>🎭 الحفلات</button>}
+                                {userPerms.reports && <button onClick={() => setActiveTab('reports')} className={`px-2.5 py-1.5 rounded-xl font-bold ${activeTab === 'reports' ? 'bg-emerald-600 text-white' : 'text-slate-400'}`}>📊 التقارير</button>}
+                                {userPerms.finances && <button onClick={() => setActiveTab('finances')} className={`px-2.5 py-1.5 rounded-xl font-bold ${activeTab === 'finances' ? 'bg-emerald-600 text-white' : 'text-slate-400'}`}>💰 المالية</button>}
+                                {isDeveloperUser && <button onClick={() => setActiveTab('users')} className={`px-2.5 py-1.5 rounded-xl font-bold ${activeTab === 'users' ? 'bg-emerald-600 text-white' : 'text-slate-400'}`}>👥 إدارة المستخدمين</button>}
+                                {userPerms.shows && <button onClick={() => setActiveTab('shows')} className={`px-2.5 py-1.5 rounded-xl font-bold ${activeTab === 'shows' ? 'bg-emerald-600 text-white' : 'text-slate-400'}`}>🎭 الحفلات</button>}
+                                {isDeveloperUser && <button onClick={() => setActiveTab('layout')} className={`px-2.5 py-1.5 rounded-xl font-bold ${activeTab === 'layout' ? 'bg-indigo-600 text-white' : 'text-indigo-300'}`}>🪑 تعديل الكراسي</button>}
                                 <button onClick={() => setActiveTab('profile')} className={`px-2.5 py-1.5 rounded-xl font-bold ${activeTab === 'profile' ? 'bg-emerald-600 text-white' : 'text-slate-400'}`}>⚙️ حسابي</button>
                             </div>
 
                             <div className="bg-slate-900 p-3 rounded-2xl border border-slate-800">
-                                {activeTab === 'seats' && currentUser.permissions.seats && renderHallMap(false)}
+                                {activeTab === 'seats' && userPerms.seats && renderHallMap(false)}
 
-                                {activeTab === 'pending' && isAdminOrDev && (
+                                {activeTab === 'pending' && userPerms.pending && (
                                     <div className="space-y-3 text-xs">
                                         <div className="flex flex-wrap justify-between items-center gap-2">
                                             <h2 className="text-sm font-bold text-amber-400">⏳ طلبات حجز الجمهور المعلقة (بانتظار التأكيد)</h2>
@@ -924,21 +1055,15 @@
                                                         </div>
 
                                                         <div className="flex flex-col gap-2">
-                                                            <a
-                                                                href={getWhatsappUrlForBooking(b, true)}
-                                                                target="_blank"
-                                                                rel="noopener noreferrer"
-                                                                className="w-full text-center bg-emerald-700 hover:bg-emerald-600 text-white px-3.5 py-2 rounded-lg font-bold text-[11px]"
-                                                            >
-                                                                📲 أرسل البيانات على الواتساب
-                                                            </a>
                                                             <button
+                                                                type="button"
                                                                 onClick={() => approvePendingBooking(b)}
                                                                 className="w-full bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-2 rounded-lg font-bold text-[11px]"
                                                             >
-                                                                ✅ تأكيد الحجز
+                                                                ✅ تأكيد الحجز وإرسال البيانات واتساب
                                                             </button>
                                                             <button
+                                                                type="button"
                                                                 onClick={() => rejectPendingBooking(b)}
                                                                 className="w-full bg-red-600/20 hover:bg-red-600/30 text-red-400 border border-red-600/30 px-3.5 py-2 rounded-lg font-bold text-[11px]"
                                                             >
@@ -952,7 +1077,7 @@
                                     </div>
                                 )}
 
-                                {activeTab === 'reports' && currentUser.permissions.reports && (
+                                {activeTab === 'reports' && userPerms.reports && (
                                     <div className="space-y-4 text-xs">
                                         <h2 className="text-base font-bold text-emerald-400">📊 تقارير مبيعات وحجوزات التذاكر التفصيلية</h2>
                                         <div className="space-y-3">
@@ -984,7 +1109,7 @@
                                     </div>
                                 )}
 
-                                {activeTab === 'finances' && currentUser.permissions.finances && (
+                                {activeTab === 'finances' && userPerms.finances && (
                                     <div className="space-y-4 text-xs">
                                         <h2 className="text-base font-bold text-emerald-400">💰 المالية وتتبع حسابات البائعين</h2>
                                         {users.filter(u => u.role !== 'developer').map(user => {
@@ -1031,9 +1156,9 @@
                                     </div>
                                 )}
 
-                                {activeTab === 'users' && currentUser.role === 'developer' && (
+                                {activeTab === 'users' && isDeveloperUser && (
                                     <div className="space-y-3 text-xs">
-                                        <h2 className="text-sm font-bold text-emerald-400">👥 إدارة حسابات المستخدمين والتعديل (المطور فقط)</h2>
+                                        <h2 className="text-sm font-bold text-emerald-400">👥 إدارة حسابات المستخدمين والأدمن وتحديد الصلاحيات (المطور فقط)</h2>
                                         
                                         <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-3">
                                             <p className="font-bold text-slate-300">{editingUser ? `تعديل حساب: ${editingUser}` : 'إضافة حساب جديد'}</p>
@@ -1046,62 +1171,74 @@
                                             <div className="flex items-center gap-2 bg-slate-900 p-2 rounded-xl border border-slate-800 max-w-xs">
                                                 <label className="font-bold text-emerald-300 text-[11px]">نوع الحساب:</label>
                                                 <select value={newRole} onChange={e=>setNewRole(e.target.value)} className="bg-slate-950 border border-slate-800 p-1 rounded text-white text-[11px]">
-                                                    <option value="user">بائع عادي (User)</option>
-                                                    <option value="admin">مدير (Admin)</option>
+                                                    <option value="user">مستخدم / بائع (User)</option>
+                                                    <option value="admin">أدمن (Admin)</option>
                                                 </select>
                                             </div>
 
                                             <div className="bg-slate-900 p-2.5 rounded-xl border border-slate-800 space-y-1.5">
-                                                <p className="font-bold text-emerald-300 text-[11px]">الصلاحيات المفعلة:</p>
+                                                <p className="font-bold text-emerald-300 text-[11px]">القوائم والصلاحيات المفعلة لهذا الحساب:</p>
                                                 <div className="flex flex-wrap gap-3 text-[11px]">
-                                                    <label className="flex items-center gap-1"><input type="checkbox" checked={newPerms.seats} onChange={e=>setNewPerms({...newPerms, seats: e.target.checked})} /> الخريطة</label>
-                                                    <label className="flex items-center gap-1"><input type="checkbox" checked={newPerms.reports} onChange={e=>setNewPerms({...newPerms, reports: e.target.checked})} /> التقارير</label>
-                                                    <label className="flex items-center gap-1"><input type="checkbox" checked={newPerms.finances} onChange={e=>setNewPerms({...newPerms, finances: e.target.checked})} /> المالية</label>
-                                                    <label className="flex items-center gap-1"><input type="checkbox" checked={newPerms.shows} onChange={e=>setNewPerms({...newPerms, shows: e.target.checked})} /> الحفلات</label>
+                                                    <label className="flex items-center gap-1"><input type="checkbox" checked={Boolean(newPerms.seats)} onChange={e=>setNewPerms({...newPerms, seats: e.target.checked})} /> الخريطة</label>
+                                                    <label className="flex items-center gap-1"><input type="checkbox" checked={Boolean(newPerms.pending)} onChange={e=>setNewPerms({...newPerms, pending: e.target.checked})} /> طلبات الحجز المعلقة</label>
+                                                    <label className="flex items-center gap-1"><input type="checkbox" checked={Boolean(newPerms.reports)} onChange={e=>setNewPerms({...newPerms, reports: e.target.checked})} /> التقارير</label>
+                                                    <label className="flex items-center gap-1"><input type="checkbox" checked={Boolean(newPerms.finances)} onChange={e=>setNewPerms({...newPerms, finances: e.target.checked})} /> المالية</label>
+                                                    <label className="flex items-center gap-1"><input type="checkbox" checked={Boolean(newPerms.shows)} onChange={e=>setNewPerms({...newPerms, shows: e.target.checked})} /> الحفلات</label>
                                                 </div>
                                             </div>
 
                                             {editingUser ? (
                                                 <div className="flex gap-2">
-                                                    <button onClick={saveEditedUser} className="bg-emerald-600 px-3 py-1.5 rounded font-bold">حفظ التعديلات</button>
-                                                    <button onClick={() => { setEditingUser(null); setNewUsername(''); setNewName(''); setNewPass(''); }} className="bg-slate-800 px-3 py-1.5 rounded">إلغاء</button>
+                                                    <button type="button" onClick={saveEditedUser} className="bg-emerald-600 px-3 py-1.5 rounded font-bold">حفظ التعديلات</button>
+                                                    <button type="button" onClick={() => { setEditingUser(null); setNewUsername(''); setNewName(''); setNewPass(''); setNewPerms(DEFAULT_PERMS); }} className="bg-slate-800 px-3 py-1.5 rounded">إلغاء</button>
                                                 </div>
                                             ) : (
-                                                <button onClick={() => {
+                                                <button type="button" onClick={() => {
                                                     if (!newUsername || !newName || !newPass) return alert('املأ البيانات أولاً');
-                                                    db.ref('users').set([...users, { username: newUsername, name: newName, pass: String(newPass), role: newRole, permissions: newPerms }]);
-                                                    setNewUsername(''); setNewName(''); setNewPass('');
+                                                    db.ref('users').set([...users, { username: newUsername, name: newName, pass: String(newPass), role: newRole, permissions: { ...DEFAULT_PERMS, ...newPerms } }]);
+                                                    setNewUsername(''); setNewName(''); setNewPass(''); setNewPerms(DEFAULT_PERMS);
                                                     alert('تم إضافة الحساب!');
                                                 }} className="bg-emerald-600 px-4 py-1.5 rounded font-bold">إضافة الحساب</button>
                                             )}
                                         </div>
 
                                         <div className="space-y-1.5">
-                                            {users.map(u => (
-                                                <div key={u.username} className="bg-slate-950 p-2.5 rounded-xl border border-slate-800 flex justify-between items-center text-[11px]">
-                                                    <div>
-                                                        <span className="font-bold text-white">{u.name}</span>
-                                                        <span className="text-slate-400 mr-2">({u.username}) - [{u.role}]</span>
-                                                    </div>
-                                                    {u.role !== 'developer' && u.username !== 'developer' ? (
-                                                        <div className="flex gap-3">
-                                                            <button onClick={() => startEditUser(u)} className="text-emerald-400 hover:text-emerald-300 font-bold">تعديل</button>
-                                                            <button onClick={() => {
-                                                                if (confirm('هل أنت متأكد من حذف هذا المستخدم؟')) {
-                                                                    db.ref('users').set(users.filter(x => x.username !== u.username));
-                                                                }
-                                                            }} className="text-red-400 hover:text-red-300">حذف</button>
+                                            {users.map(u => {
+                                                const p = u.role === 'developer' ? DEV_PERMS : { ...DEFAULT_PERMS, ...(u.permissions || {}) };
+                                                const activeLabels = [
+                                                    p.seats && 'الخريطة',
+                                                    p.pending && 'طلبات الحجز',
+                                                    p.reports && 'التقارير',
+                                                    p.finances && 'المالية',
+                                                    p.shows && 'الحفلات'
+                                                ].filter(Boolean).join('، ');
+                                                return (
+                                                    <div key={u.username} className="bg-slate-950 p-2.5 rounded-xl border border-slate-800 flex flex-wrap justify-between items-center gap-2 text-[11px]">
+                                                        <div>
+                                                            <span className="font-bold text-white">{u.name}</span>
+                                                            <span className="text-slate-400 mr-2">({u.username}) - [{u.role}]</span>
+                                                            <span className="text-emerald-300/90 mr-2">• القوائم: {activeLabels || 'لا يوجد'}</span>
                                                         </div>
-                                                    ) : (
-                                                        <span className="text-yellow-400 font-bold">المطور الرئيسي (محمي)</span>
-                                                    )}
-                                                </div>
-                                            ))}
+                                                        {u.role !== 'developer' && u.username !== 'developer' ? (
+                                                            <div className="flex gap-3">
+                                                                <button type="button" onClick={() => startEditUser(u)} className="text-emerald-400 hover:text-emerald-300 font-bold">تعديل</button>
+                                                                <button type="button" onClick={() => {
+                                                                    if (confirm('هل أنت متأكد من حذف هذا المستخدم؟')) {
+                                                                        db.ref('users').set(users.filter(x => x.username !== u.username));
+                                                                    }
+                                                                }} className="text-red-400 hover:text-red-300">حذف</button>
+                                                            </div>
+                                                        ) : (
+                                                            <span className="text-yellow-400 font-bold">المطور الرئيسي (محمي)</span>
+                                                        )}
+                                                    </div>
+                                                );
+                                            })}
                                         </div>
                                     </div>
                                 )}
 
-                                {activeTab === 'shows' && (currentUser.role === 'developer' || currentUser.role === 'admin' || currentUser.permissions.shows) && (
+                                {activeTab === 'shows' && userPerms.shows && (
                                     <div className="space-y-4 text-xs">
                                         <h2 className="text-base font-bold text-emerald-400">إدارة الحفلات (إضافة وحذف)</h2>
                                         <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
@@ -1110,7 +1247,7 @@
                                                 <input type="date" value={newShowDate} onChange={e=>setNewShowDate(e.target.value)} className="bg-slate-900 p-2 rounded border border-slate-800 text-white" />
                                                 <input type="number" placeholder="سعر التذكرة" value={newShowPrice} onChange={e=>setNewShowPrice(Number(e.target.value))} className="bg-slate-900 p-2 rounded border border-slate-800 text-white" />
                                             </div>
-                                            <button onClick={() => {
+                                            <button type="button" onClick={() => {
                                                 if (!newShowName) return alert('أدخل اسم الحفلة');
                                                 const newId = shows.length ? Math.max(...shows.map(s => Number(s.id) || 0)) + 1 : 1;
                                                 db.ref('shows').set([...shows, { id: newId, name: newShowName, date: newShowDate, price: newShowPrice }]);
@@ -1131,7 +1268,7 @@
                                                             {isExpired && <span className="text-amber-400 text-[10px] mr-2">(منتهية — مخفية عن الجمهور)</span>}
                                                         </div>
                                                         {shows.length > 1 && (
-                                                            <button onClick={() => {
+                                                            <button type="button" onClick={() => {
                                                                 if (confirm('هل أنت متأكد من حذف الحفلة؟')) {
                                                                     db.ref('shows').set(shows.filter(x => Number(x.id) !== Number(s.id)));
                                                                 }
@@ -1140,6 +1277,108 @@
                                                     </div>
                                                 );
                                             })}
+                                        </div>
+                                    </div>
+                                )}
+
+                                {activeTab === 'layout' && isDeveloperUser && (
+                                    <div className="space-y-4 text-xs">
+                                        <div className="flex flex-wrap justify-between items-center gap-2">
+                                            <h2 className="text-base font-bold text-indigo-400">🪑 تعديل أرقام وأماكن الكراسي في الصالة (للمطور فقط)</h2>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    if (confirm('هل تريد استعادة التوزيع الافتراضي للكراسي؟')) {
+                                                        db.ref('hallLayout').set(DEFAULT_HALL_LAYOUT);
+                                                        alert('تمت استعادة التوزيع الافتراضي.');
+                                                    }
+                                                }}
+                                                className="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-[11px] font-bold"
+                                            >
+                                                استعادة التوزيع الافتراضي
+                                            </button>
+                                        </div>
+
+                                        <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2.5">
+                                            <p className="font-bold text-emerald-300 text-[11px]">1. تغيير رقم الكرسي نفسه</p>
+                                            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+                                                <div>
+                                                    <label className="block text-[11px] mb-1 text-slate-300">رقم الكرسي الحالي</label>
+                                                    <input
+                                                        type="text"
+                                                        value={seatOldNumber}
+                                                        onChange={e => setSeatOldNumber(e.target.value)}
+                                                        placeholder="مثال: 15"
+                                                        className="w-full bg-slate-900 border border-slate-800 p-2 rounded-lg text-white"
+                                                    />
+                                                </div>
+                                                <div>
+                                                    <label className="block text-[11px] mb-1 text-slate-300">الرقم الجديد للكرسي</label>
+                                                    <input
+                                                        type="text"
+                                                        value={seatNewNumber}
+                                                        onChange={e => setSeatNewNumber(e.target.value)}
+                                                        placeholder="مثال: 15A أو 400"
+                                                        className="w-full bg-slate-900 border border-slate-800 p-2 rounded-lg text-white"
+                                                    />
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={handleRenameSeatNumber}
+                                                    className="bg-emerald-600 hover:bg-emerald-500 text-white p-2 rounded-lg font-bold"
+                                                >
+                                                    تغيير وحفظ رقم الكرسي
+                                                </button>
+                                            </div>
+                                        </div>
+
+                                        <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2.5">
+                                            <p className="font-bold text-indigo-300 text-[11px]">2. نقل مكان الكرسي بين الأقسام والصفوف</p>
+                                            <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+                                                <div>
+                                                    <label className="block text-[11px] mb-1 text-slate-300">رقم الكرسي</label>
+                                                    <input
+                                                        type="text"
+                                                        value={seatToMove}
+                                                        onChange={e => setSeatToMove(e.target.value)}
+                                                        placeholder="مثال: 15"
+                                                        className="w-full bg-slate-900 border border-slate-800 p-2 rounded-lg text-white"
+                                                    />
+                                                </div>
+                                                <div>
+                                                    <label className="block text-[11px] mb-1 text-slate-300">القسم المستهدف</label>
+                                                    <select
+                                                        value={targetSection}
+                                                        onChange={e => { setTargetSection(e.target.value); setTargetRowIndex(0); }}
+                                                        className="w-full bg-slate-900 border border-slate-800 p-2 rounded-lg text-white"
+                                                    >
+                                                        <option value="center">القطاع الأوسط</option>
+                                                        <option value="rightWing">الجناح الأيمن</option>
+                                                        <option value="leftWing">الجناح الأيسر</option>
+                                                        <option value="rightBack">خلفي أيمن</option>
+                                                        <option value="leftBack">خلفي أيسر</option>
+                                                    </select>
+                                                </div>
+                                                <div>
+                                                    <label className="block text-[11px] mb-1 text-slate-300">رقم الصف داخل القسم</label>
+                                                    <select
+                                                        value={targetRowIndex}
+                                                        onChange={e => setTargetRowIndex(Number(e.target.value))}
+                                                        className="w-full bg-slate-900 border border-slate-800 p-2 rounded-lg text-white"
+                                                    >
+                                                        {(hallLayout[targetSection] || []).map((_, idx) => (
+                                                            <option key={idx} value={idx}>الصف {idx + 1}</option>
+                                                        ))}
+                                                    </select>
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={handleMoveSeatInLayout}
+                                                    className="bg-indigo-600 hover:bg-indigo-500 text-white p-2 rounded-lg font-bold"
+                                                >
+                                                    نقل وحفظ مكان الكرسي
+                                                </button>
+                                            </div>
                                         </div>
                                     </div>
                                 )}
@@ -1160,7 +1399,7 @@
                                                 <label className="block mb-1 text-slate-300">تغيير كلمة المرور الجديدة</label>
                                                 <input type="text" value={myPass} onChange={e=>setMyPass(e.target.value)} className="w-full p-2 bg-slate-900 border border-slate-800 rounded text-white" />
                                             </div>
-                                            <button onClick={() => {
+                                            <button type="button" onClick={() => {
                                                 const updatedUsers = users.map(u => u.username === currentUser.username ? { ...u, username: myUsername, pass: String(myPass) } : u);
                                                 db.ref('users').set(updatedUsers);
                                                 setCurrentUser({ ...currentUser, username: myUsername, pass: String(myPass) });
