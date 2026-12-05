@@ -61,6 +61,14 @@
             return params.get('book') === '1' || params.get('mode') === 'guest' || hash === '#book';
         }
 
+        function normalizePhoneForWa(rawPhone) {
+            const digits = String(rawPhone || '').replace(/\D/g, '');
+            if (!digits) return ADMIN_WHATSAPP;
+            if (digits.startsWith('00')) return digits.slice(2);
+            if (digits.startsWith('0') && digits.length === 11) return '2' + digits;
+            return digits;
+        }
+
         function App() {
             const [currentUser, setCurrentUser] = React.useState(null);
             const [guestMode, setGuestMode] = React.useState(() => isGuestBookingLink());
@@ -75,7 +83,6 @@
             const [payments, setPayments] = React.useState({});
             const [pendingBookings, setPendingBookings] = React.useState({});
 
-            // بيانات حجز الزائر (الاسم الكامل ورقم التليفون فقط)
             const [selectedGuestSeats, setSelectedGuestSeats] = React.useState([]);
             const [guestName, setGuestName] = React.useState('');
             const [guestPhone, setGuestPhone] = React.useState('');
@@ -136,8 +143,15 @@
                         const raw = s.val();
                         const list = Array.isArray(raw) ? raw.filter(Boolean) : Object.values(raw).filter(Boolean);
                         if (list.length > 0) {
-                            setShowList(list);
-                            setActiveShowId(prev => list.some(item => item.id === prev) ? prev : list[0].id);
+                            const normalized = list.map((item, idx) => ({
+                                ...item,
+                                id: item.id !== undefined && item.id !== null ? Number(item.id) : idx + 1
+                            }));
+                            setShowList(normalized);
+                            setActiveShowId(prev => {
+                                const prevNum = Number(prev);
+                                return normalized.some(item => Number(item.id) === prevNum) ? prevNum : Number(normalized[0].id);
+                            });
                         }
                     }
                 });
@@ -245,24 +259,31 @@
                 );
             };
 
-            const buildWhatsappUrl = (booking) => {
+            const buildBookingMessage = (booking, isConfirmed = false) => {
                 const showObj = shows.find(s => Number(s.id) === Number(booking.showId));
                 const showName = showObj ? showObj.name : `حفلة #${booking.showId}`;
                 const price = showObj ? Number(showObj.price || 0) : 0;
                 const total = price * (booking.seats ? booking.seats.length : 0);
 
-                const msg =
-`🎭 *طلب حجز جديد - مسرح راشي*
+                return isConfirmed
+`🎭 *تأكيد حجز - مسرح راشي*
 ---------------------------
 👤 *الاسم:* ${booking.fullName}
 📱 *رقم التليفون:* ${booking.phone}
 🎪 *الحفلة:* ${showName}
 💺 *الكراسي:* ${booking.seats.join(', ')}
-🎟️ *عدد التذاكر:* ${booking.seats.length}${total > 0 ? `\n💰 *الإجمالي المتوقع:* ${total} جنيه` : ''}
+🎟️ *عدد التذاكر:* ${booking.seats.length}${total > 0 ? `\n💰 *الإجمالي:* ${total} جنيه` : ''}
 🆔 *رقم الطلب:* ${booking.id}
-⏳ *الحالة:* في انتظار التأكيد`;
+✅ *الحالة:* تم تأكيد الحجز`;
+            };
 
-                return `https://wa.me/${ADMIN_WHATSAPP}?text=${encodeURIComponent(msg)}`;
+            const openWhatsappDirect = (targetPhone, messageText) => {
+                const waNumber = normalizePhoneForWa(targetPhone);
+                const url = `https://wa.me/${waNumber}?text=${encodeURIComponent(messageText)}`;
+                const popup = window.open(url, '_blank', 'noopener,noreferrer');
+                if (!popup) {
+                    window.location.href = url;
+                }
             };
 
             const handleGuestSubmit = async (e) => {
@@ -345,6 +366,9 @@
                     approvedBy: currentUser?.name || 'الإدارة',
                     approvedAt: new Date().toLocaleString('ar-EG')
                 });
+
+                const confirmedMsg = buildBookingMessage(booking, true);
+                openWhatsappDirect(booking.phone || ADMIN_WHATSAPP, confirmedMsg);
             };
 
             const rejectPendingBooking = async (booking) => {
@@ -413,7 +437,6 @@
 
                     <div className="overflow-x-auto pb-4">
                         <div className="inline-flex min-w-[900px] w-full bg-slate-950 p-4 rounded-2xl border border-slate-800 justify-between items-start gap-2">
-                            {/* الجناح الأيمن (247 إلى 299) */}
                             <div className="w-44 border border-slate-800 p-2 rounded-xl bg-slate-900/40 text-center flex-shrink-0 space-y-1">
                                 <p className="text-[10px] text-emerald-400 font-bold mb-1">الجناح الأيمن</p>
                                 {renderRow(range(247, 252), isGuest)}
@@ -432,7 +455,6 @@
                                 </div>
                             </div>
 
-                            {/* القطاع الأوسط الرئيسي (1 إلى 246) */}
                             <div className="flex-1 border border-slate-800 p-2 rounded-xl bg-slate-900/60 text-center mx-1 space-y-1">
                                 <p className="text-[11px] text-emerald-400 font-bold mb-1">القطاع الأوسط (الصالة الرئيسية)</p>
                                 {renderRow(range(1, 16), isGuest)}
@@ -450,7 +472,6 @@
                                 {renderRow(range(230, 246), isGuest)}
                             </div>
 
-                            {/* الجناح الأيسر (304 إلى 356) */}
                             <div className="w-44 border border-slate-800 p-2 rounded-xl bg-slate-900/40 text-center flex-shrink-0 space-y-1">
                                 <p className="text-[10px] text-emerald-400 font-bold mb-1">الجناح الأيسر</p>
                                 {renderRow(range(304, 309), isGuest)}
@@ -514,28 +535,18 @@
                                 <div className="flex items-center gap-2">
                                     <span className="text-[10px] text-slate-300">الحفلة:</span>
                                     <select value={activeShowId} onChange={(e) => setActiveShowId(Number(e.target.value))} className="bg-slate-950 border border-slate-800 p-1.5 rounded-xl text-[11px] text-white">
-                                        {shows.map(s => <option key={s.id} value={s.id}>{s.name} ({s.price}ج)</option>)}
+                                        {shows.map(s => <option key={s.id} value={Number(s.id)}>{s.name} ({s.price}ج)</option>)}
                                     </select>
                                     <button onClick={() => switchMode(false)} className="bg-slate-800 hover:bg-slate-700 text-slate-200 px-2.5 py-1.5 rounded-xl text-[10px] font-bold">دخول الإدارة</button>
                                 </div>
                             </div>
 
                             {lastSubmittedBooking && (
-                                <div className="bg-emerald-950/50 border border-emerald-600/50 p-3.5 rounded-2xl flex flex-wrap justify-between items-center gap-3 text-xs">
-                                    <div>
-                                        <p className="font-bold text-emerald-300">✅ تم تسجيل طلبك رقم ({lastSubmittedBooking.id}) وفي انتظار تأكيد الإدارة</p>
-                                        <p className="text-slate-300 text-[11px] mt-0.5">
-                                            الاسم: {lastSubmittedBooking.fullName} | الهاتف: {lastSubmittedBooking.phone} | الكراسي: {lastSubmittedBooking.seats.join(', ')}
-                                        </p>
-                                    </div>
-                                    <a
-                                        href={buildWhatsappUrl(lastSubmittedBooking)}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-2 rounded-xl font-bold text-[11px]"
-                                    >
-                                        📲 إرسال التفاصيل على واتساب
-                                    </a>
+                                <div className="bg-emerald-950/50 border border-emerald-600/50 p-3.5 rounded-2xl text-xs">
+                                    <p className="font-bold text-emerald-300">✅ تم تسجيل طلبك رقم ({lastSubmittedBooking.id}) وفي انتظار تأكيد الإدارة</p>
+                                    <p className="text-slate-300 text-[11px] mt-0.5">
+                                        الاسم: {lastSubmittedBooking.fullName} | الهاتف: {lastSubmittedBooking.phone} | الكراسي: {lastSubmittedBooking.seats.join(', ')}
+                                    </p>
                                 </div>
                             )}
 
@@ -629,7 +640,7 @@
                                 <div className="flex items-center gap-2 max-w-xs">
                                     <span className="text-[10px] text-slate-300">الحفلة:</span>
                                     <select value={activeShowId} onChange={(e) => setActiveShowId(Number(e.target.value))} className="bg-slate-950 border border-slate-800 p-1.5 rounded-xl text-[11px] text-white max-w-[150px]">
-                                        {shows.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                                        {shows.map(s => <option key={s.id} value={Number(s.id)}>{s.name}</option>)}
                                     </select>
                                 </div>
                                 <div className="flex items-center gap-1.5">
@@ -680,17 +691,9 @@
                                                             <p className="text-slate-500 text-[10px]">وقت الطلب: {b.createdAt}</p>
                                                         </div>
                                                         <div className="flex flex-wrap gap-2">
-                                                            <a
-                                                                href={buildWhatsappUrl(b)}
-                                                                target="_blank"
-                                                                rel="noopener noreferrer"
-                                                                className="bg-slate-800 hover:bg-slate-700 text-emerald-300 px-3 py-1.5 rounded-lg font-bold text-[11px]"
-                                                            >
-                                                                واتساب
-                                                            </a>
                                                             <button
                                                                 onClick={() => approvePendingBooking(b)}
-                                                                className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg font-bold text-[11px]"
+                                                                className="bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-1.5 rounded-lg font-bold text-[11px]"
                                                             >
                                                                 ✅ تأكيد الحجز
                                                             </button>
@@ -744,7 +747,7 @@
                                     <div className="space-y-4 text-xs">
                                         <h2 className="text-base font-bold text-emerald-400">💰 المالية وتتبع حسابات البائعين</h2>
                                         {users.filter(u => u.role !== 'developer').map(user => {
-                                            const currentShow = shows.find(s => s.id === activeShowId);
+                                            const currentShow = shows.find(s => Number(s.id) === Number(activeShowId));
                                             const ticketPrice = currentShow ? currentShow.price : 50;
 
                                             const userShowSeats = Object.values(seatsData[activeShowId] || {}).filter(info => info.username === user.username);
@@ -869,7 +872,7 @@
                                             </div>
                                             <button onClick={() => {
                                                 if (!newShowName) return alert('أدخل اسم الحفلة');
-                                                const newId = shows.length ? Math.max(...shows.map(s => s.id)) + 1 : 1;
+                                                const newId = shows.length ? Math.max(...shows.map(s => Number(s.id) || 0)) + 1 : 1;
                                                 db.ref('shows').set([...shows, { id: newId, name: newShowName, date: newShowDate, price: newShowPrice }]);
                                                 setNewShowName('');
                                                 alert('تم إضافة الحفلة!');
@@ -886,7 +889,7 @@
                                                     {shows.length > 1 && (
                                                         <button onClick={() => {
                                                             if (confirm('هل أنت متأكد من حذف الحفلة؟')) {
-                                                                db.ref('shows').set(shows.filter(x => x.id !== s.id));
+                                                                db.ref('shows').set(shows.filter(x => Number(x.id) !== Number(s.id)));
                                                             }
                                                         }} className="bg-red-600/20 text-red-400 px-3 py-1 rounded border border-red-600/30">حذف</button>
                                                     )}
