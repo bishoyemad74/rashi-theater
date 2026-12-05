@@ -38,10 +38,8 @@
 
     <script type="text/babel">
         const ADMIN_WHATSAPP = "201207969489";
-        const INSTAPAY_LINK = "https://ipn.eg/S/bishoyemadlabib/instapay/9DENKJ
-اضغط الرابط لارسال نقود الي
-bishoyemadlabib@instapay
-Powered by InstaPay;
+        const INSTAPAY_LINK = "https://ipn.eg/S/bishoyemadlabib/instapay/9DENKJ";
+        const INSTAPAY_HANDLE = "bishoyemadlabib@instapay";
 
         const firebaseConfig = {
             apiKey: "AIzaSyCkpEibCvqlv6BAqlPYERBlvzL11xAa02w",
@@ -757,6 +755,9 @@ Powered by InstaPay;
 
                                         <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-2.5">
                                             <p className="font-bold text-emerald-300 text-[11px]">خطوات الدفع ورفع الإيصال</p>
+                                            <p className="text-[11px] text-slate-300">
+                                                اضغط الرابط لإرسال نقود إلى <span className="text-emerald-300 font-bold">{INSTAPAY_HANDLE}</span> (Powered by InstaPay)
+                                            </p>
                                             <a
                                                 href={INSTAPAY_LINK}
                                                 target="_blank"
