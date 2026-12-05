@@ -95,8 +95,16 @@
             return Number(list[0].id);
         }
 
+        function extractElevenDigitsPhone(rawPhone) {
+            return String(rawPhone || '').replace(/\D/g, '');
+        }
+
+        function isValidElevenDigitPhone(rawPhone) {
+            return extractElevenDigitsPhone(rawPhone).length === 11;
+        }
+
         function normalizePhoneForWa(rawPhone) {
-            const digits = String(rawPhone || '').replace(/\D/g, '');
+            const digits = extractElevenDigitsPhone(rawPhone);
             if (!digits) return ADMIN_WHATSAPP;
             if (digits.startsWith('00')) return digits.slice(2);
             if (digits.startsWith('0') && digits.length === 11) return '2' + digits;
@@ -349,22 +357,17 @@
 ✅ *الحالة:* تم تأكيد الحجز`;
             };
 
-            const openWhatsappDirect = (targetPhone, messageText) => {
-                const waNumber = normalizePhoneForWa(targetPhone);
-                const url = `https://wa.me/${waNumber}?text=${encodeURIComponent(messageText)}`;
-                const popup = window.open(url, '_blank', 'noopener,noreferrer');
-                if (!popup) {
-                    window.location.href = url;
-                }
-            };
-
             const handleGuestSubmit = async (e) => {
                 e.preventDefault();
                 const cleanName = String(guestName || '').trim();
-                const cleanPhone = String(guestPhone || '').trim();
+                const cleanPhone = extractElevenDigitsPhone(guestPhone);
 
-                if (!cleanName || !cleanPhone) {
-                    alert('برجاء إدخال الاسم الكامل ورقم التليفون.');
+                if (!cleanName) {
+                    alert('برجاء إدخال الاسم الكامل.');
+                    return;
+                }
+                if (!isValidElevenDigitPhone(cleanPhone)) {
+                    alert('برجاء إدخال رقم تليفون مكون من 11 رقماً بالضبط.');
                     return;
                 }
                 if (selectedGuestSeats.length === 0) {
@@ -434,6 +437,11 @@
                         time: new Date().toLocaleTimeString('ar-EG')
                     };
                 });
+
+                const confirmedMsg = buildBookingMessage(booking, true);
+                const waNumber = normalizePhoneForWa(booking.phone || ADMIN_WHATSAPP);
+                const waUrl = `https://wa.me/${waNumber}?text=${encodeURIComponent(confirmedMsg)}`;
+
                 await db.ref(`seatsData/${showKey}`).set(currentShowSeats);
                 await db.ref(`pendingBookings/${booking.id}`).update({
                     status: 'approved',
@@ -441,8 +449,7 @@
                     approvedAt: new Date().toLocaleString('ar-EG')
                 });
 
-                const confirmedMsg = buildBookingMessage(booking, true);
-                openWhatsappDirect(booking.phone || ADMIN_WHATSAPP, confirmedMsg);
+                window.location.href = waUrl;
             };
 
             const rejectPendingBooking = async (booking) => {
@@ -621,7 +628,7 @@
                             <div className="bg-slate-900 p-3 rounded-2xl flex flex-wrap justify-between items-center border border-slate-800 gap-2">
                                 <div>
                                     <h1 className="text-base font-bold text-emerald-400">مسرح راشي - حجز التذاكر للجمهور</h1>
-                                    <p className="text-[10px] text-slate-400">اختر الحفلة والكراسي المتاحة ثم أدخل الاسم ورقم التليفون</p>
+                                    <p className="text-[10px] text-slate-400">اختر الحفلة والكراسي المتاحة ثم أدخل الاسم ورقم التليفون (11 رقم)</p>
                                 </div>
                                 <div className="flex flex-wrap items-center gap-2">
                                     <span className="text-[10px] text-slate-300">الحفلات المتاحة:</span>
@@ -690,12 +697,14 @@
                                                 />
                                             </div>
                                             <div>
-                                                <label className="block text-[11px] mb-1 text-slate-300">رقم التليفون</label>
+                                                <label className="block text-[11px] mb-1 text-slate-300">رقم التليفون (11 رقم)</label>
                                                 <input
                                                     type="tel"
+                                                    inputMode="numeric"
+                                                    maxLength={11}
                                                     value={guestPhone}
-                                                    onChange={(e) => setGuestPhone(e.target.value)}
-                                                    placeholder="01xxxxxxxxx"
+                                                    onChange={(e) => setGuestPhone(e.target.value.replace(/\D/g, '').slice(0, 11))}
+                                                    placeholder="01xxxxxxxxx (11 رقم)"
                                                     className="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white text-xs"
                                                     required
                                                 />
