@@ -38,6 +38,10 @@
 
     <script type="text/babel">
         const ADMIN_WHATSAPP = "201207969489";
+        const INSTAPAY_LINK = "https://ipn.eg/S/bishoyemadlabib/instapay/9DENKJ
+اضغط الرابط لارسال نقود الي
+bishoyemadlabib@instapay
+Powered by InstaPay;
 
         const firebaseConfig = {
             apiKey: "AIzaSyCkpEibCvqlv6BAqlPYERBlvzL11xAa02w",
@@ -121,6 +125,28 @@
             return `${show.name}${dateText}`;
         }
 
+        function compressImageToDataUrl(file, maxWidth = 800, quality = 0.72) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = (ev) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+                        const canvas = document.createElement('canvas');
+                        canvas.width = Math.round(img.width * scale);
+                        canvas.height = Math.round(img.height * scale);
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                        resolve(canvas.toDataURL('image/jpeg', quality));
+                    };
+                    img.onerror = reject;
+                    img.src = ev.target.result;
+                };
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+        }
+
         function App() {
             const [currentUser, setCurrentUser] = React.useState(null);
             const [guestMode, setGuestMode] = React.useState(() => isGuestBookingLink());
@@ -139,6 +165,8 @@
             const [selectedGuestSeats, setSelectedGuestSeats] = React.useState([]);
             const [guestName, setGuestName] = React.useState('');
             const [guestPhone, setGuestPhone] = React.useState('');
+            const [transferReceiptBase64, setTransferReceiptBase64] = React.useState('');
+            const [transferReceiptName, setTransferReceiptName] = React.useState('');
             const [lastSubmittedBooking, setLastSubmittedBooking] = React.useState(null);
             const [submittingGuest, setSubmittingGuest] = React.useState(false);
 
@@ -339,22 +367,48 @@
                 );
             };
 
+            const handleReceiptFileChange = async (e) => {
+                const file = e.target.files && e.target.files[0];
+                if (!file) {
+                    setTransferReceiptBase64('');
+                    setTransferReceiptName('');
+                    return;
+                }
+                try {
+                    const compressed = await compressImageToDataUrl(file);
+                    setTransferReceiptBase64(compressed);
+                    setTransferReceiptName(file.name || 'receipt.jpg');
+                } catch {
+                    alert('تعذر قراءة الصورة، جرّب صورة أخرى.');
+                }
+            };
+
             const buildBookingMessage = (booking, isConfirmed = false) => {
                 const showObj = shows.find(s => Number(s.id) === Number(booking.showId));
                 const showName = showObj ? `${showObj.name}${showObj.date ? ` (${showObj.date})` : ''}` : `حفلة #${booking.showId}`;
                 const price = showObj ? Number(showObj.price || 0) : 0;
                 const total = price * (booking.seats ? booking.seats.length : 0);
+                const receiptLine = booking.hasReceipt
+                    ? `\n🧾 *صورة التحويل:* مرفقة (${booking.receiptName || 'إيصال تحويل'})`
+                    : `\n🧾 *صورة التحويل:* غير مرفقة`;
 
-                return isConfirmed
-`🎭 *تأكيد حجز - مسرح راشي*
+                return (
+`🎭 *${isConfirmed ? 'تأكيد حجز' : 'بيانات حجز'} - مسرح راشي*
 ---------------------------
 👤 *الاسم:* ${booking.fullName}
 📱 *رقم التليفون:* ${booking.phone}
 🎪 *الحفلة:* ${showName}
-💺 *الكراسي:* ${booking.seats.join(', ')}
-🎟️ *عدد التذاكر:* ${booking.seats.length}${total > 0 ? `\n💰 *الإجمالي:* ${total} جنيه` : ''}
+💺 *الكراسي:* ${(booking.seats || []).join(', ')}
+🎟️ *عدد التذاكر:* ${(booking.seats || []).length}${total > 0 ? `\n💰 *الإجمالي:* ${total} جنيه` : ''}${receiptLine}
 🆔 *رقم الطلب:* ${booking.id}
-✅ *الحالة:* تم تأكيد الحجز`;
+📌 *الحالة:* ${isConfirmed ? 'تم تأكيد الحجز' : 'بانتظار التأكيد'}`
+                );
+            };
+
+            const getWhatsappUrlForBooking = (booking, isConfirmed = false) => {
+                const msg = buildBookingMessage(booking, isConfirmed);
+                const waNumber = normalizePhoneForWa(ADMIN_WHATSAPP);
+                return `https://wa.me/${waNumber}?text=${encodeURIComponent(msg)}`;
             };
 
             const handleGuestSubmit = async (e) => {
@@ -395,6 +449,9 @@
                         seats: selectedGuestSeats,
                         fullName: cleanName,
                         phone: cleanPhone,
+                        hasReceipt: Boolean(transferReceiptBase64),
+                        receiptName: transferReceiptName || '',
+                        receiptData: transferReceiptBase64 || '',
                         status: 'pending',
                         createdAt: new Date().toLocaleString('ar-EG')
                     };
@@ -418,6 +475,8 @@
                     setSelectedGuestSeats([]);
                     setGuestName('');
                     setGuestPhone('');
+                    setTransferReceiptBase64('');
+                    setTransferReceiptName('');
                 } catch (err) {
                     alert('حدث خطأ أثناء إرسال الطلب، حاول مرة أخرى.');
                 } finally {
@@ -438,18 +497,12 @@
                     };
                 });
 
-                const confirmedMsg = buildBookingMessage(booking, true);
-                const waNumber = normalizePhoneForWa(booking.phone || ADMIN_WHATSAPP);
-                const waUrl = `https://wa.me/${waNumber}?text=${encodeURIComponent(confirmedMsg)}`;
-
                 await db.ref(`seatsData/${showKey}`).set(currentShowSeats);
                 await db.ref(`pendingBookings/${booking.id}`).update({
                     status: 'approved',
                     approvedBy: currentUser?.name || 'الإدارة',
                     approvedAt: new Date().toLocaleString('ar-EG')
                 });
-
-                window.location.href = waUrl;
             };
 
             const rejectPendingBooking = async (booking) => {
@@ -660,15 +713,6 @@
                                 </div>
                             ) : (
                                 <>
-                                    {lastSubmittedBooking && (
-                                        <div className="bg-emerald-950/50 border border-emerald-600/50 p-3.5 rounded-2xl text-xs">
-                                            <p className="font-bold text-emerald-300">✅ تم تسجيل طلبك رقم ({lastSubmittedBooking.id}) وفي انتظار تأكيد الإدارة</p>
-                                            <p className="text-slate-300 text-[11px] mt-0.5">
-                                                الاسم: {lastSubmittedBooking.fullName} | الهاتف: {lastSubmittedBooking.phone} | الكراسي: {lastSubmittedBooking.seats.join(', ')}
-                                            </p>
-                                        </div>
-                                    )}
-
                                     <div className="bg-slate-900 p-3 rounded-2xl border border-slate-800">
                                         {renderHallMap(true)}
                                     </div>
@@ -711,13 +755,59 @@
                                             </div>
                                         </div>
 
-                                        <button
-                                            type="submit"
-                                            disabled={submittingGuest}
-                                            className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white p-2.5 rounded-xl font-bold text-xs"
-                                        >
-                                            {submittingGuest ? 'جاري إرسال الطلب...' : 'إرسال طلب الحجز (بانتظار التأكيد)'}
-                                        </button>
+                                        <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-2.5">
+                                            <p className="font-bold text-emerald-300 text-[11px]">خطوات الدفع ورفع الإيصال</p>
+                                            <a
+                                                href={INSTAPAY_LINK}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="block w-full text-center bg-indigo-600 hover:bg-indigo-500 text-white p-2.5 rounded-xl font-bold text-xs"
+                                            >
+                                                💳 الدفع عبر InstaPay
+                                            </a>
+
+                                            <div>
+                                                <label className="block text-[11px] mb-1 text-slate-300">رفع صورة التحويل</label>
+                                                <input
+                                                    type="file"
+                                                    accept="image/*"
+                                                    onChange={handleReceiptFileChange}
+                                                    className="w-full bg-slate-900 border border-slate-800 p-2 rounded-xl text-slate-200 text-[11px]"
+                                                />
+                                                {transferReceiptBase64 && (
+                                                    <div className="mt-2 flex items-center gap-2">
+                                                        <img src={transferReceiptBase64} alt="صورة التحويل" className="w-14 h-14 object-cover rounded-lg border border-slate-700" />
+                                                        <span className="text-[11px] text-emerald-300">تم إرفاق: {transferReceiptName}</span>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </div>
+
+                                        <div className="space-y-2 pt-1">
+                                            <button
+                                                type="submit"
+                                                disabled={submittingGuest}
+                                                className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white p-2.5 rounded-xl font-bold text-xs"
+                                            >
+                                                {submittingGuest ? 'جاري إرسال الطلب...' : 'إرسال طلب الحجز'}
+                                            </button>
+
+                                            {lastSubmittedBooking && (
+                                                <>
+                                                    <div className="bg-emerald-950/50 border border-emerald-600/50 p-3 rounded-xl text-[11px] text-emerald-200">
+                                                        ✅ تم تسجيل الطلب رقم ({lastSubmittedBooking.id}) — الاسم: {lastSubmittedBooking.fullName} | الهاتف: {lastSubmittedBooking.phone} | الكراسي: {(lastSubmittedBooking.seats || []).join(', ')}
+                                                    </div>
+                                                    <a
+                                                        href={getWhatsappUrlForBooking(lastSubmittedBooking, false)}
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        className="block w-full text-center bg-emerald-700 hover:bg-emerald-600 text-white p-2.5 rounded-xl font-bold text-xs"
+                                                    >
+                                                        📲 أرسل البيانات على الواتساب
+                                                    </a>
+                                                </>
+                                            )}
+                                        </div>
                                     </form>
                                 </>
                             )}
@@ -816,24 +906,40 @@
                                             pendingList.map(b => {
                                                 const showItem = shows.find(s => Number(s.id) === Number(b.showId));
                                                 return (
-                                                    <div key={b.id} className="bg-slate-950 p-3.5 rounded-xl border border-slate-800 flex flex-wrap justify-between items-center gap-3">
+                                                    <div key={b.id} className="bg-slate-950 p-3.5 rounded-xl border border-slate-800 space-y-3">
                                                         <div className="space-y-1">
                                                             <p className="font-bold text-white text-sm">{b.fullName} <span className="text-emerald-400 text-xs">({b.phone})</span></p>
                                                             <p className="text-slate-400 text-[11px]">
                                                                 الحفلة: <span className="text-slate-200">{showItem ? formatShowOptionLabel(showItem) : `#${b.showId}`}</span> | الكراسي: <span className="text-amber-300 font-bold">{(b.seats || []).join(', ')}</span>
                                                             </p>
                                                             <p className="text-slate-500 text-[10px]">وقت الطلب: {b.createdAt}</p>
+                                                            {b.receiptData && (
+                                                                <div className="pt-1">
+                                                                    <a href={b.receiptData} download={`receipt_${b.id}.jpg`} className="inline-block">
+                                                                        <img src={b.receiptData} alt="صورة التحويل" className="w-24 h-24 object-cover rounded-lg border border-slate-700" />
+                                                                    </a>
+                                                                </div>
+                                                            )}
                                                         </div>
-                                                        <div className="flex flex-wrap gap-2">
+
+                                                        <div className="flex flex-col gap-2">
+                                                            <a
+                                                                href={getWhatsappUrlForBooking(b, true)}
+                                                                target="_blank"
+                                                                rel="noopener noreferrer"
+                                                                className="w-full text-center bg-emerald-700 hover:bg-emerald-600 text-white px-3.5 py-2 rounded-lg font-bold text-[11px]"
+                                                            >
+                                                                📲 أرسل البيانات على الواتساب
+                                                            </a>
                                                             <button
                                                                 onClick={() => approvePendingBooking(b)}
-                                                                className="bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-1.5 rounded-lg font-bold text-[11px]"
+                                                                className="w-full bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-2 rounded-lg font-bold text-[11px]"
                                                             >
                                                                 ✅ تأكيد الحجز
                                                             </button>
                                                             <button
                                                                 onClick={() => rejectPendingBooking(b)}
-                                                                className="bg-red-600/20 hover:bg-red-600/30 text-red-400 border border-red-600/30 px-3 py-1.5 rounded-lg font-bold text-[11px]"
+                                                                className="w-full bg-red-600/20 hover:bg-red-600/30 text-red-400 border border-red-600/30 px-3.5 py-2 rounded-lg font-bold text-[11px]"
                                                             >
                                                                 ❌ رفض
                                                             </button>
