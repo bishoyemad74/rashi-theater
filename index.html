@@ -45,21 +45,442 @@
         const DEV_PERMS = { seats: true, pending: true, reports: true, finances: true, users: true, shows: true };
 
         const DEFAULT_HALL_LAYOUT = {
-            rightWing: [
-                [247, 252], [253, 258], [259, 264], [265, 270], [271, 276],
-                [277, 282], [283, 288], [289, 294], [295, 299]
-            ],
-            rightBack: [[357, 358, 359, 360]],
-            center: [
-                [1, 16], [17, 34], [35, 54], [55, 73], [74, 93], [94, 112],
-                [113, 132], [133, 151], [152, 170], [171, 189], [190, 209],
-                [210, 229], [230, 246]
-            ],
-            leftWing: [
-                [304, 309], [310, 315], [316, 321], [322, 327], [328, 333],
-                [334, 339], [340, 345], [346, 351], [352, 356]
-            ],
-            leftBack: [[300, 301, 302, 303]]
+                    "rightWing": [
+                                [
+                                            "247",
+                                            "248",
+                                            "249",
+                                            "250",
+                                            "251",
+                                            "252",
+                                            "253"
+                                ],
+                                [
+                                            "254",
+                                            "255",
+                                            "256",
+                                            "257",
+                                            "258",
+                                            "259",
+                                            "260"
+                                ],
+                                [
+                                            "261",
+                                            "262",
+                                            "263",
+                                            "264",
+                                            "265",
+                                            "266",
+                                            "267"
+                                ],
+                                [
+                                            "268",
+                                            "269",
+                                            "270",
+                                            "271",
+                                            "272",
+                                            "273",
+                                            "274"
+                                ],
+                                [
+                                            "275",
+                                            "276",
+                                            "277",
+                                            "278",
+                                            "279",
+                                            "280",
+                                            "281"
+                                ],
+                                [
+                                            "282",
+                                            "283",
+                                            "284",
+                                            "285",
+                                            "286",
+                                            "287",
+                                            "288"
+                                ],
+                                [
+                                            "290",
+                                            "291",
+                                            "292",
+                                            "293",
+                                            "294",
+                                            "289",
+                                            "295"
+                                ],
+                                [
+                                            "296",
+                                            "297",
+                                            "298",
+                                            "299"
+                                ]
+                    ],
+                    "rightBack": [
+                                [
+                                            "300"
+                                ],
+                                [
+                                            "301",
+                                            "302",
+                                            "303"
+                                ]
+                    ],
+                    "center": [
+                                [
+                                            "1",
+                                            "2",
+                                            "3",
+                                            "4",
+                                            "5",
+                                            "6",
+                                            "7",
+                                            "8",
+                                            "9",
+                                            "10",
+                                            "11",
+                                            "12",
+                                            "13",
+                                            "14",
+                                            "15",
+                                            "16"
+                                ],
+                                [
+                                            "17",
+                                            "18",
+                                            "19",
+                                            "20",
+                                            "21",
+                                            "22",
+                                            "23",
+                                            "24",
+                                            "25",
+                                            "26",
+                                            "27",
+                                            "28",
+                                            "29",
+                                            "30",
+                                            "31",
+                                            "32",
+                                            "33",
+                                            "34"
+                                ],
+                                [
+                                            "35",
+                                            "36",
+                                            "37",
+                                            "38",
+                                            "39",
+                                            "40",
+                                            "41",
+                                            "42",
+                                            "43",
+                                            "44",
+                                            "45",
+                                            "46",
+                                            "47",
+                                            "48",
+                                            "49",
+                                            "50",
+                                            "51",
+                                            "52",
+                                            "53",
+                                            "54"
+                                ],
+                                [
+                                            "55",
+                                            "56",
+                                            "57",
+                                            "58",
+                                            "59",
+                                            "60",
+                                            "61",
+                                            "62",
+                                            "63",
+                                            "64",
+                                            "65",
+                                            "66",
+                                            "67",
+                                            "68",
+                                            "69",
+                                            "70",
+                                            "71",
+                                            "72",
+                                            "73"
+                                ],
+                                [
+                                            "74",
+                                            "75",
+                                            "76",
+                                            "77",
+                                            "78",
+                                            "79",
+                                            "80",
+                                            "81",
+                                            "82",
+                                            "83",
+                                            "84",
+                                            "85",
+                                            "86",
+                                            "87",
+                                            "88",
+                                            "89",
+                                            "90",
+                                            "91",
+                                            "92",
+                                            "93"
+                                ],
+                                [
+                                            "94",
+                                            "95",
+                                            "96",
+                                            "97",
+                                            "98",
+                                            "99",
+                                            "100",
+                                            "101",
+                                            "102",
+                                            "103",
+                                            "104",
+                                            "105",
+                                            "106",
+                                            "107",
+                                            "108",
+                                            "109",
+                                            "110",
+                                            "111",
+                                            "112"
+                                ],
+                                [
+                                            "113",
+                                            "114",
+                                            "115",
+                                            "116",
+                                            "117",
+                                            "118",
+                                            "119",
+                                            "120",
+                                            "121",
+                                            "122",
+                                            "123",
+                                            "124",
+                                            "125",
+                                            "126",
+                                            "127",
+                                            "128",
+                                            "129",
+                                            "130",
+                                            "131",
+                                            "132"
+                                ],
+                                [
+                                            "133",
+                                            "134",
+                                            "135",
+                                            "136",
+                                            "137",
+                                            "138",
+                                            "139",
+                                            "140",
+                                            "141",
+                                            "142",
+                                            "143",
+                                            "144",
+                                            "145",
+                                            "146",
+                                            "147",
+                                            "148",
+                                            "149",
+                                            "150",
+                                            "151"
+                                ],
+                                [
+                                            "152",
+                                            "153",
+                                            "154",
+                                            "155",
+                                            "156",
+                                            "157",
+                                            "158",
+                                            "159",
+                                            "160",
+                                            "161",
+                                            "162",
+                                            "163",
+                                            "164",
+                                            "165",
+                                            "166",
+                                            "167",
+                                            "168",
+                                            "169",
+                                            "170"
+                                ],
+                                [
+                                            "171",
+                                            "172",
+                                            "173",
+                                            "174",
+                                            "175",
+                                            "176",
+                                            "177",
+                                            "178",
+                                            "179",
+                                            "180",
+                                            "181",
+                                            "182",
+                                            "183",
+                                            "184",
+                                            "185",
+                                            "186",
+                                            "187",
+                                            "188",
+                                            "189"
+                                ],
+                                [
+                                            "190",
+                                            "191",
+                                            "192",
+                                            "193",
+                                            "194",
+                                            "195",
+                                            "196",
+                                            "197",
+                                            "198",
+                                            "199",
+                                            "200",
+                                            "201",
+                                            "202",
+                                            "203",
+                                            "204",
+                                            "205",
+                                            "206",
+                                            "207",
+                                            "208",
+                                            "209"
+                                ],
+                                [
+                                            "210",
+                                            "211",
+                                            "212",
+                                            "213",
+                                            "214",
+                                            "215",
+                                            "216",
+                                            "217",
+                                            "218",
+                                            "219",
+                                            "220",
+                                            "221",
+                                            "222",
+                                            "223",
+                                            "224",
+                                            "225",
+                                            "226",
+                                            "227",
+                                            "228"
+                                ],
+                                [
+                                            "229",
+                                            "230",
+                                            "231",
+                                            "232",
+                                            "233",
+                                            "234",
+                                            "235",
+                                            "236",
+                                            "237",
+                                            "238",
+                                            "239",
+                                            "240",
+                                            "241",
+                                            "242",
+                                            "243",
+                                            "244",
+                                            "245",
+                                            "246"
+                                ]
+                    ],
+                    "leftWing": [
+                                [
+                                            "304",
+                                            "305",
+                                            "306",
+                                            "307",
+                                            "308",
+                                            "309",
+                                            "310"
+                                ],
+                                [
+                                            "311",
+                                            "312",
+                                            "313",
+                                            "314",
+                                            "315",
+                                            "316",
+                                            "317"
+                                ],
+                                [
+                                            "318",
+                                            "319",
+                                            "320",
+                                            "321",
+                                            "322",
+                                            "323",
+                                            "324"
+                                ],
+                                [
+                                            "325",
+                                            "326",
+                                            "327",
+                                            "328",
+                                            "329",
+                                            "330",
+                                            "331"
+                                ],
+                                [
+                                            "332",
+                                            "333",
+                                            "334",
+                                            "335",
+                                            "336",
+                                            "337",
+                                            "338"
+                                ],
+                                [
+                                            "339",
+                                            "340",
+                                            "341",
+                                            "342",
+                                            "343",
+                                            "344",
+                                            "345"
+                                ],
+                                [
+                                            "346",
+                                            "347",
+                                            "348",
+                                            "349",
+                                            "350",
+                                            "351",
+                                            "352"
+                                ],
+                                [
+                                            "353",
+                                            "354",
+                                            "355",
+                                            "356"
+                                ]
+                    ],
+                    "leftBack": [
+                                [
+                                            "357"
+                                ],
+                                [
+                                            "358",
+                                            "359",
+                                            "360"
+                                ]
+                    ]
         };
 
         const firebaseConfig = {
@@ -247,6 +668,8 @@
             const [visualMoveMode, setVisualMoveMode] = React.useState(false);
             const [pickedSeatForMove, setPickedSeatForMove] = React.useState('');
             const [layoutDraft, setLayoutDraft] = React.useState(null);
+            const [draftUndoStack, setDraftUndoStack] = React.useState([]);
+            const [layoutHistory, setLayoutHistory] = React.useState([]);
             const [savingLayoutDraft, setSavingLayoutDraft] = React.useState(false);
             const [visualRenameMode, setVisualRenameMode] = React.useState(false);
             const [pickedSeatForRename, setPickedSeatForRename] = React.useState('');
@@ -341,6 +764,15 @@
                 db.ref('pendingBookings').on('value', s => setPendingBookings(s.exists() ? (s.val() || {}) : {}));
                 db.ref('hallLayout').on('value', s => {
                     if (s.exists()) setHallLayout(normalizeHallLayout(s.val()));
+                });
+                db.ref('hallLayoutHistory').on('value', s => {
+                    if (s.exists()) {
+                        const raw = s.val();
+                        const list = Array.isArray(raw) ? raw : Object.values(raw || {});
+                        setLayoutHistory(list.filter(Boolean).map(normalizeHallLayout));
+                    } else {
+                        setLayoutHistory([]);
+                    }
                 });
             }, []);
 
@@ -621,12 +1053,43 @@
                 leftBack: (layoutObj.leftBack || []).map(r => [...r])
             });
 
+            const pushLayoutToHistory = async (snapshotLayout) => {
+                const updatedHistory = [...layoutHistory.slice(-24), cloneLayoutMap(snapshotLayout)];
+                await db.ref('hallLayoutHistory').set(updatedHistory);
+            };
+
+            const handleUndoLastLayoutChange = async () => {
+                if (!isDeveloperUser) return;
+                if (visualMoveMode && draftUndoStack.length > 0) {
+                    const prevDraft = draftUndoStack[draftUndoStack.length - 1];
+                    setDraftUndoStack(prev => prev.slice(0, -1));
+                    setLayoutDraft(cloneLayoutMap(prevDraft));
+                    setPickedSeatForMove('');
+                    return;
+                }
+                if (layoutHistory.length === 0) {
+                    alert('لا توجد خطوات سابقة للرجوع إليها.');
+                    return;
+                }
+                const previousSaved = layoutHistory[layoutHistory.length - 1];
+                const remainingHistory = layoutHistory.slice(0, -1);
+                await db.ref('hallLayout').set(previousSaved);
+                await db.ref('hallLayoutHistory').set(remainingHistory);
+                if (visualMoveMode) {
+                    setLayoutDraft(cloneLayoutMap(previousSaved));
+                    setDraftUndoStack([]);
+                    setPickedSeatForMove('');
+                }
+                alert('تم التراجع خطوة واحدة والعودة للتوزيع السابق.');
+            };
+
             const startVisualMoveMode = () => {
                 if (!isDeveloperUser) return;
                 setVisualRenameMode(false);
                 setPickedSeatForRename('');
                 setInlineSeatNewNumber('');
                 setLayoutDraft(cloneLayoutMap(hallLayout));
+                setDraftUndoStack([]);
                 setPickedSeatForMove('');
                 setVisualMoveMode(true);
             };
@@ -634,6 +1097,7 @@
             const cancelVisualMoveMode = () => {
                 setVisualMoveMode(false);
                 setPickedSeatForMove('');
+                setDraftUndoStack([]);
                 setLayoutDraft(null);
             };
 
@@ -649,6 +1113,7 @@
                     return;
                 }
                 const sourceCode = pickedSeatForMove;
+                const prevSnapshot = cloneLayoutMap(layoutDraft);
                 const next = cloneLayoutMap(layoutDraft);
                 const sections = ['rightWing', 'rightBack', 'center', 'leftWing', 'leftBack'];
                 let placed = false;
@@ -674,6 +1139,7 @@
                     next.center[0] = [...next.center[0], sourceCode];
                 }
 
+                setDraftUndoStack(prev => [...prev.slice(-24), prevSnapshot]);
                 setLayoutDraft(next);
                 setPickedSeatForMove('');
             };
@@ -688,6 +1154,7 @@
                     return;
                 }
 
+                const prevSnapshot = cloneLayoutMap(layoutDraft);
                 const next = cloneLayoutMap(layoutDraft);
                 const sections = ['rightWing', 'rightBack', 'center', 'leftWing', 'leftBack'];
                 let placed = false;
@@ -713,6 +1180,7 @@
                     next.center[0] = [...next.center[0], sourceCode];
                 }
 
+                setDraftUndoStack(prev => [...prev.slice(-24), prevSnapshot]);
                 setLayoutDraft(next);
                 setPickedSeatForMove('');
             };
@@ -723,6 +1191,7 @@
                 const sourceCode = String(e.dataTransfer.getData('text/plain') || pickedSeatForMove || '').trim();
                 if (!sourceCode) return;
 
+                const prevSnapshot = cloneLayoutMap(layoutDraft);
                 const next = cloneLayoutMap(layoutDraft);
                 const sections = ['rightWing', 'rightBack', 'center', 'leftWing', 'leftBack'];
                 sections.forEach(sec => {
@@ -733,6 +1202,7 @@
                     next[sectionKey][rowIdx] = [...next[sectionKey][rowIdx], sourceCode];
                 }
 
+                setDraftUndoStack(prev => [...prev.slice(-24), prevSnapshot]);
                 setLayoutDraft(next);
                 setPickedSeatForMove('');
             };
@@ -741,9 +1211,11 @@
                 if (!isDeveloperUser || !layoutDraft) return;
                 setSavingLayoutDraft(true);
                 try {
+                    await pushLayoutToHistory(hallLayout);
                     await db.ref('hallLayout').set(layoutDraft);
                     setVisualMoveMode(false);
                     setPickedSeatForMove('');
+                    setDraftUndoStack([]);
                     setLayoutDraft(null);
                     alert('تم حفظ التعديلات اليدوية للخريطة بنجاح!');
                 } catch {
@@ -774,6 +1246,7 @@
                     leftBack: hallLayout.leftBack.map(r => r.map(n => (String(n) === oldCode ? newCode : String(n))))
                 };
 
+                await pushLayoutToHistory(hallLayout);
                 await db.ref('hallLayout').set(nextLayout);
 
                 const updatedSeatsData = { ...(seatsData || {}) };
@@ -886,11 +1359,42 @@
                 );
             };
 
-            const renderRow = (numbers, isGuest = false) => (
-                <div className="flex justify-center gap-1 my-1">
-                    {numbers.map(n => renderSeat(n, isGuest))}
-                </div>
-            );
+            const getWingSeatOffsetPx = (seatIdx, totalInRow, side) => {
+                const count = Math.max(1, totalInRow);
+                const step = count > 7 ? 3.5 : 4.5;
+                // In RTL: index 0 is rightmost, last index is leftmost
+                if (side === 'right') {
+                    // Rightmost seat (index 0) highest near screen; each step left slopes downward
+                    return Math.round(seatIdx * step);
+                }
+                if (side === 'left') {
+                    // Leftmost seat (last index) highest near screen; each step right slopes downward
+                    return Math.round((count - 1 - seatIdx) * step);
+                }
+                return 0;
+            };
+
+            const renderRow = (numbers, isGuest = false, wingSide = null) => {
+                const rowMaxOffset = wingSide ? getWingSeatOffsetPx(numbers.length - 1, numbers.length, 'right') : 0;
+                return (
+                    <div
+                        className="flex justify-center items-start gap-0.5 my-1"
+                        style={wingSide ? { paddingBottom: `${rowMaxOffset}px` } : undefined}
+                    >
+                        {numbers.map((n, idx) => {
+                            const offset = wingSide ? getWingSeatOffsetPx(idx, numbers.length, wingSide) : 0;
+                            return (
+                                <div
+                                    key={`${String(n)}-${idx}`}
+                                    style={offset ? { transform: `translateY(${offset}px)` } : undefined}
+                                >
+                                    {renderSeat(n, isGuest)}
+                                </div>
+                            );
+                        })}
+                    </div>
+                );
+            };
 
             const currentShowObj = shows.find(s => Number(s.id) === Number(activeShowId));
             const currentShowPrice = currentShowObj ? Number(currentShowObj.price || 0) : 0;
@@ -921,15 +1425,29 @@
                     );
                 };
 
-                const renderEditableRow = (numbers, sectionKey, rowIdx) => (
-                    <div
-                        onDragOver={(e) => e.preventDefault()}
-                        onDrop={(e) => handleDraftDropOnRow(e, sectionKey, rowIdx)}
-                        className="flex justify-center gap-1 my-1 py-0.5 px-1 rounded hover:bg-indigo-950/40 border border-transparent hover:border-indigo-500/30"
-                    >
-                        {numbers.map(n => renderEditableSeat(n))}
-                    </div>
-                );
+                const renderEditableRow = (numbers, sectionKey, rowIdx, wingSide = null) => {
+                    const rowMaxOffset = wingSide ? getWingSeatOffsetPx(numbers.length - 1, numbers.length, 'right') : 0;
+                    return (
+                        <div
+                            onDragOver={(e) => e.preventDefault()}
+                            onDrop={(e) => handleDraftDropOnRow(e, sectionKey, rowIdx)}
+                            style={wingSide ? { paddingBottom: `${rowMaxOffset}px` } : undefined}
+                            className="flex justify-center items-start gap-0.5 my-1 py-0.5 px-1 rounded hover:bg-indigo-950/40 border border-transparent hover:border-indigo-500/30"
+                        >
+                            {numbers.map((n, idx) => {
+                                const offset = wingSide ? getWingSeatOffsetPx(idx, numbers.length, wingSide) : 0;
+                                return (
+                                    <div
+                                        key={`${String(n)}-${idx}`}
+                                        style={offset ? { transform: `translateY(${offset}px)` } : undefined}
+                                    >
+                                        {renderEditableSeat(n)}
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    );
+                };
 
                 return (
                     <div className="bg-slate-950 p-4 rounded-2xl border border-indigo-500/40 space-y-3">
@@ -944,7 +1462,15 @@
                                         : 'اسحب أي كرسي بالماوس/اللمس وأفلته في المكان الجديد، أو اضغط عليه ثم اضغط المكان المطلوب.'}
                                 </p>
                             </div>
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <button
+                                    type="button"
+                                    onClick={handleUndoLastLayoutChange}
+                                    disabled={draftUndoStack.length === 0 && layoutHistory.length === 0}
+                                    className="bg-amber-600/20 hover:bg-amber-600/30 disabled:opacity-40 disabled:cursor-not-allowed text-amber-300 border border-amber-500/40 px-3 py-2 rounded-xl font-bold text-xs"
+                                >
+                                    ↩️ رجوع خطوة واحدة ({draftUndoStack.length > 0 ? draftUndoStack.length : layoutHistory.length})
+                                </button>
                                 <button
                                     type="button"
                                     onClick={saveVisualLayoutDraft}
@@ -968,27 +1494,27 @@
                         </div>
 
                         <div className="overflow-x-auto pb-2">
-                            <div className="inline-flex min-w-[900px] w-full bg-slate-900/70 p-4 rounded-2xl border border-slate-800 justify-between items-start gap-2">
-                                <div className="w-44 border border-slate-800 p-2 rounded-xl bg-slate-950/60 text-center flex-shrink-0 space-y-1">
+                            <div className="inline-flex min-w-max w-full bg-slate-900/70 p-4 rounded-2xl border border-slate-800 justify-between items-start gap-3">
+                                <div className="min-w-[175px] w-auto border border-slate-800 p-2.5 rounded-xl bg-slate-950/60 text-center flex-shrink-0 space-y-1">
                                     <p className="text-[10px] text-emerald-400 font-bold mb-1">الجناح الأيمن</p>
-                                    {layoutDraft.rightWing.map((row, idx) => <React.Fragment key={`erw-${idx}`}>{renderEditableRow(row, 'rightWing', idx)}</React.Fragment>)}
+                                    {layoutDraft.rightWing.map((row, idx) => <React.Fragment key={`erw-${idx}`}>{renderEditableRow(row, 'rightWing', idx, 'right')}</React.Fragment>)}
                                     <div className="pt-3 border-t border-slate-800/80">
                                         <p className="text-[9px] text-slate-400 mb-1">خلفي أيمن</p>
-                                        {layoutDraft.rightBack.map((row, idx) => <React.Fragment key={`erb-${idx}`}>{renderEditableRow(row, 'rightBack', idx)}</React.Fragment>)}
+                                        {layoutDraft.rightBack.map((row, idx) => <React.Fragment key={`erb-${idx}`}>{renderEditableRow(row, 'rightBack', idx, null)}</React.Fragment>)}
                                     </div>
                                 </div>
 
-                                <div className="flex-1 border border-slate-800 p-2 rounded-xl bg-slate-950/60 text-center mx-1 space-y-1">
+                                <div className="flex-1 min-w-max border border-slate-800 p-2.5 rounded-xl bg-slate-950/60 text-center space-y-1">
                                     <p className="text-[11px] text-emerald-400 font-bold mb-1">القطاع الأوسط (الصالة الرئيسية)</p>
-                                    {layoutDraft.center.map((row, idx) => <React.Fragment key={`ec-${idx}`}>{renderEditableRow(row, 'center', idx)}</React.Fragment>)}
+                                    {layoutDraft.center.map((row, idx) => <React.Fragment key={`ec-${idx}`}>{renderEditableRow(row, 'center', idx, null)}</React.Fragment>)}
                                 </div>
 
-                                <div className="w-44 border border-slate-800 p-2 rounded-xl bg-slate-950/60 text-center flex-shrink-0 space-y-1">
+                                <div className="min-w-[175px] w-auto border border-slate-800 p-2.5 rounded-xl bg-slate-950/60 text-center flex-shrink-0 space-y-1">
                                     <p className="text-[10px] text-emerald-400 font-bold mb-1">الجناح الأيسر</p>
-                                    {layoutDraft.leftWing.map((row, idx) => <React.Fragment key={`elw-${idx}`}>{renderEditableRow(row, 'leftWing', idx)}</React.Fragment>)}
+                                    {layoutDraft.leftWing.map((row, idx) => <React.Fragment key={`elw-${idx}`}>{renderEditableRow(row, 'leftWing', idx, 'left')}</React.Fragment>)}
                                     <div className="pt-3 border-t border-slate-800/80">
                                         <p className="text-[9px] text-slate-400 mb-1">خلفي أيسر</p>
-                                        {layoutDraft.leftBack.map((row, idx) => <React.Fragment key={`elb-${idx}`}>{renderEditableRow(row, 'leftBack', idx)}</React.Fragment>)}
+                                        {layoutDraft.leftBack.map((row, idx) => <React.Fragment key={`elb-${idx}`}>{renderEditableRow(row, 'leftBack', idx, null)}</React.Fragment>)}
                                     </div>
                                 </div>
                             </div>
@@ -1022,27 +1548,27 @@
                     </div>
 
                     <div className="overflow-x-auto pb-4">
-                        <div className="inline-flex min-w-[900px] w-full bg-slate-950 p-4 rounded-2xl border border-slate-800 justify-between items-start gap-2">
-                            <div className="w-44 border border-slate-800 p-2 rounded-xl bg-slate-900/40 text-center flex-shrink-0 space-y-1">
+                        <div className="inline-flex min-w-max w-full bg-slate-950 p-4 rounded-2xl border border-slate-800 justify-between items-start gap-3">
+                            <div className="min-w-[175px] w-auto border border-slate-800 p-2.5 rounded-xl bg-slate-900/40 text-center flex-shrink-0 space-y-1">
                                 <p className="text-[10px] text-emerald-400 font-bold mb-1">الجناح الأيمن</p>
-                                {hallLayout.rightWing.map((row, idx) => <React.Fragment key={`rw-${idx}`}>{renderRow(row, isGuest)}</React.Fragment>)}
+                                {hallLayout.rightWing.map((row, idx) => <React.Fragment key={`rw-${idx}`}>{renderRow(row, isGuest, 'right')}</React.Fragment>)}
                                 <div className="pt-3 border-t border-slate-800/80">
                                     <p className="text-[9px] text-slate-400 mb-1">خلفي أيمن</p>
-                                    {hallLayout.rightBack.map((row, idx) => <React.Fragment key={`rb-${idx}`}>{renderRow(row, isGuest)}</React.Fragment>)}
+                                    {hallLayout.rightBack.map((row, idx) => <React.Fragment key={`rb-${idx}`}>{renderRow(row, isGuest, null)}</React.Fragment>)}
                                 </div>
                             </div>
 
-                            <div className="flex-1 border border-slate-800 p-2 rounded-xl bg-slate-900/60 text-center mx-1 space-y-1">
+                            <div className="flex-1 min-w-max border border-slate-800 p-2.5 rounded-xl bg-slate-900/60 text-center space-y-1">
                                 <p className="text-[11px] text-emerald-400 font-bold mb-1">القطاع الأوسط (الصالة الرئيسية)</p>
-                                {hallLayout.center.map((row, idx) => <React.Fragment key={`c-${idx}`}>{renderRow(row, isGuest)}</React.Fragment>)}
+                                {hallLayout.center.map((row, idx) => <React.Fragment key={`c-${idx}`}>{renderRow(row, isGuest, null)}</React.Fragment>)}
                             </div>
 
-                            <div className="w-44 border border-slate-800 p-2 rounded-xl bg-slate-900/40 text-center flex-shrink-0 space-y-1">
+                            <div className="min-w-[175px] w-auto border border-slate-800 p-2.5 rounded-xl bg-slate-900/40 text-center flex-shrink-0 space-y-1">
                                 <p className="text-[10px] text-emerald-400 font-bold mb-1">الجناح الأيسر</p>
-                                {hallLayout.leftWing.map((row, idx) => <React.Fragment key={`lw-${idx}`}>{renderRow(row, isGuest)}</React.Fragment>)}
+                                {hallLayout.leftWing.map((row, idx) => <React.Fragment key={`lw-${idx}`}>{renderRow(row, isGuest, 'left')}</React.Fragment>)}
                                 <div className="pt-3 border-t border-slate-800/80">
                                     <p className="text-[9px] text-slate-400 mb-1">خلفي أيسر</p>
-                                    {hallLayout.leftBack.map((row, idx) => <React.Fragment key={`lb-${idx}`}>{renderRow(row, isGuest)}</React.Fragment>)}
+                                    {hallLayout.leftBack.map((row, idx) => <React.Fragment key={`lb-${idx}`}>{renderRow(row, isGuest, null)}</React.Fragment>)}
                                 </div>
                             </div>
                         </div>
@@ -1558,20 +2084,31 @@
                                     <div className="space-y-4 text-xs">
                                         <div className="flex flex-wrap justify-between items-center gap-2">
                                             <h2 className="text-base font-bold text-indigo-400">🪑 تعديل أرقام وأماكن الكراسي في الصالة (للمطور فقط)</h2>
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    if (confirm('هل تريد استعادة التوزيع الافتراضي للكراسي؟')) {
-                                                        db.ref('hallLayout').set(DEFAULT_HALL_LAYOUT);
-                                                        cancelVisualMoveMode();
-                                                        cancelVisualRenameMode();
-                                                        alert('تمت استعادة التوزيع الافتراضي.');
-                                                    }
-                                                }}
-                                                className="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-[11px] font-bold"
-                                            >
-                                                استعادة التوزيع الافتراضي
-                                            </button>
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <button
+                                                    type="button"
+                                                    onClick={handleUndoLastLayoutChange}
+                                                    disabled={layoutHistory.length === 0 && draftUndoStack.length === 0}
+                                                    className="bg-amber-600/20 hover:bg-amber-600/30 disabled:opacity-40 disabled:cursor-not-allowed text-amber-300 border border-amber-500/40 px-3 py-1.5 rounded-lg text-[11px] font-bold"
+                                                >
+                                                    ↩️ رجوع للتوزيع السابق ({draftUndoStack.length > 0 ? draftUndoStack.length : layoutHistory.length})
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={async () => {
+                                                        if (confirm('هل تريد استعادة التوزيع الافتراضي للكراسي؟')) {
+                                                            await pushLayoutToHistory(hallLayout);
+                                                            await db.ref('hallLayout').set(DEFAULT_HALL_LAYOUT);
+                                                            cancelVisualMoveMode();
+                                                            cancelVisualRenameMode();
+                                                            alert('تمت استعادة التوزيع الافتراضي.');
+                                                        }
+                                                    }}
+                                                    className="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-[11px] font-bold"
+                                                >
+                                                    استعادة التوزيع الافتراضي
+                                                </button>
+                                            </div>
                                         </div>
 
                                         <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
@@ -1660,30 +2197,35 @@
                                                     )}
 
                                                     <div className="overflow-x-auto pb-2">
-                                                        <div className="inline-flex min-w-[900px] w-full bg-slate-950 p-4 rounded-2xl border border-slate-800 justify-between items-start gap-2">
-                                                            <div className="w-44 border border-slate-800 p-2 rounded-xl bg-slate-900/40 text-center flex-shrink-0 space-y-1">
+                                                        <div className="inline-flex min-w-max w-full bg-slate-950 p-4 rounded-2xl border border-slate-800 justify-between items-start gap-3">
+                                                            <div className="min-w-[175px] w-auto border border-slate-800 p-2.5 rounded-xl bg-slate-900/40 text-center flex-shrink-0 space-y-1">
                                                                 <p className="text-[10px] text-emerald-400 font-bold mb-1">الجناح الأيمن</p>
-                                                                {hallLayout.rightWing.map((row, idx) => (
-                                                                    <div key={`rrw-${idx}`} className="flex justify-center gap-1 my-1">
-                                                                        {row.map(n => {
-                                                                            const code = String(n);
-                                                                            return (
-                                                                                <button
-                                                                                    type="button"
-                                                                                    key={code}
-                                                                                    onClick={() => handlePickSeatForInlineRename(code)}
-                                                                                    className={`seat-btn ${pickedSeatForRename === code ? 'seat-selected' : 'seat-available'}`}
-                                                                                >
-                                                                                    {code}
-                                                                                </button>
-                                                                            );
-                                                                        })}
-                                                                    </div>
-                                                                ))}
+                                                                {hallLayout.rightWing.map((row, idx) => {
+                                                                    const maxOff = getWingSeatOffsetPx(row.length - 1, row.length, 'right');
+                                                                    return (
+                                                                        <div key={`rrw-${idx}`} style={{ paddingBottom: `${maxOff}px` }} className="flex justify-center items-start gap-0.5 my-1">
+                                                                            {row.map((n, sIdx) => {
+                                                                                const code = String(n);
+                                                                                const off = getWingSeatOffsetPx(sIdx, row.length, 'right');
+                                                                                return (
+                                                                                    <div key={code} style={off ? { transform: `translateY(${off}px)` } : undefined}>
+                                                                                        <button
+                                                                                            type="button"
+                                                                                            onClick={() => handlePickSeatForInlineRename(code)}
+                                                                                            className={`seat-btn ${pickedSeatForRename === code ? 'seat-selected' : 'seat-available'}`}
+                                                                                        >
+                                                                                            {code}
+                                                                                        </button>
+                                                                                    </div>
+                                                                                );
+                                                                            })}
+                                                                        </div>
+                                                                    );
+                                                                })}
                                                                 <div className="pt-3 border-t border-slate-800/80">
                                                                     <p className="text-[9px] text-slate-400 mb-1">خلفي أيمن</p>
                                                                     {hallLayout.rightBack.map((row, idx) => (
-                                                                        <div key={`rrb-${idx}`} className="flex justify-center gap-1 my-1">
+                                                                        <div key={`rrb-${idx}`} className="flex justify-center items-center gap-0.5 my-1">
                                                                             {row.map(n => {
                                                                                 const code = String(n);
                                                                                 return (
@@ -1702,10 +2244,10 @@
                                                                 </div>
                                                             </div>
 
-                                                            <div className="flex-1 border border-slate-800 p-2 rounded-xl bg-slate-900/60 text-center mx-1 space-y-1">
+                                                            <div className="flex-1 min-w-max border border-slate-800 p-2.5 rounded-xl bg-slate-900/60 text-center space-y-1">
                                                                 <p className="text-[11px] text-emerald-400 font-bold mb-1">القطاع الأوسط (الصالة الرئيسية)</p>
                                                                 {hallLayout.center.map((row, idx) => (
-                                                                    <div key={`rc-${idx}`} className="flex justify-center gap-1 my-1">
+                                                                    <div key={`rc-${idx}`} className="flex justify-center gap-0.5 my-1">
                                                                         {row.map(n => {
                                                                             const code = String(n);
                                                                             return (
@@ -1723,29 +2265,34 @@
                                                                 ))}
                                                             </div>
 
-                                                            <div className="w-44 border border-slate-800 p-2 rounded-xl bg-slate-900/40 text-center flex-shrink-0 space-y-1">
+                                                            <div className="min-w-[175px] w-auto border border-slate-800 p-2.5 rounded-xl bg-slate-900/40 text-center flex-shrink-0 space-y-1">
                                                                 <p className="text-[10px] text-emerald-400 font-bold mb-1">الجناح الأيسر</p>
-                                                                {hallLayout.leftWing.map((row, idx) => (
-                                                                    <div key={`rlw-${idx}`} className="flex justify-center gap-1 my-1">
-                                                                        {row.map(n => {
-                                                                            const code = String(n);
-                                                                            return (
-                                                                                <button
-                                                                                    type="button"
-                                                                                    key={code}
-                                                                                    onClick={() => handlePickSeatForInlineRename(code)}
-                                                                                    className={`seat-btn ${pickedSeatForRename === code ? 'seat-selected' : 'seat-available'}`}
-                                                                                >
-                                                                                    {code}
-                                                                                </button>
-                                                                            );
-                                                                        })}
-                                                                    </div>
-                                                                ))}
+                                                                {hallLayout.leftWing.map((row, idx) => {
+                                                                    const maxOff = getWingSeatOffsetPx(row.length - 1, row.length, 'right');
+                                                                    return (
+                                                                        <div key={`rlw-${idx}`} style={{ paddingBottom: `${maxOff}px` }} className="flex justify-center items-start gap-0.5 my-1">
+                                                                            {row.map((n, sIdx) => {
+                                                                                const code = String(n);
+                                                                                const off = getWingSeatOffsetPx(sIdx, row.length, 'left');
+                                                                                return (
+                                                                                    <div key={code} style={off ? { transform: `translateY(${off}px)` } : undefined}>
+                                                                                        <button
+                                                                                            type="button"
+                                                                                            onClick={() => handlePickSeatForInlineRename(code)}
+                                                                                            className={`seat-btn ${pickedSeatForRename === code ? 'seat-selected' : 'seat-available'}`}
+                                                                                        >
+                                                                                            {code}
+                                                                                        </button>
+                                                                                    </div>
+                                                                                );
+                                                                            })}
+                                                                        </div>
+                                                                    );
+                                                                })}
                                                                 <div className="pt-3 border-t border-slate-800/80">
                                                                     <p className="text-[9px] text-slate-400 mb-1">خلفي أيسر</p>
                                                                     {hallLayout.leftBack.map((row, idx) => (
-                                                                        <div key={`rlb-${idx}`} className="flex justify-center gap-1 my-1">
+                                                                        <div key={`rlb-${idx}`} className="flex justify-center items-center gap-0.5 my-1">
                                                                             {row.map(n => {
                                                                                 const code = String(n);
                                                                                 return (
