@@ -591,12 +591,23 @@
                     .filter(r => r.length > 0);
                 return rows.length > 0 ? rows : fallbackRows;
             };
+            const normalizeTwoRowBack = (rows, fallbackTwoRows) => {
+                const flat = (rows || []).flat().filter(Boolean);
+                if (flat.length === 0) return fallbackTwoRows;
+                if (rows.length >= 2) {
+                    return [rows[0], rows.slice(1).flat()];
+                }
+                if (flat.length === 1) return [flat];
+                return [[flat[0]], flat.slice(1)];
+            };
+            const rawRightBack = toRows(raw.rightBack, DEFAULT_HALL_LAYOUT.rightBack);
+            const rawLeftBack = toRows(raw.leftBack, DEFAULT_HALL_LAYOUT.leftBack);
             return {
                 rightWing: toRows(raw.rightWing, DEFAULT_HALL_LAYOUT.rightWing),
-                rightBack: toRows(raw.rightBack, DEFAULT_HALL_LAYOUT.rightBack),
+                rightBack: normalizeTwoRowBack(rawRightBack, DEFAULT_HALL_LAYOUT.rightBack.map(expandRowSpec)),
                 center: toRows(raw.center, DEFAULT_HALL_LAYOUT.center),
                 leftWing: toRows(raw.leftWing, DEFAULT_HALL_LAYOUT.leftWing),
-                leftBack: toRows(raw.leftBack, DEFAULT_HALL_LAYOUT.leftBack)
+                leftBack: normalizeTwoRowBack(rawLeftBack, DEFAULT_HALL_LAYOUT.leftBack.map(expandRowSpec))
             };
         }
 
@@ -1361,7 +1372,7 @@
 
             const getWingSeatOffsetPx = (seatIdx, totalInRow, side) => {
                 const count = Math.max(1, totalInRow);
-                const step = count > 7 ? 3.5 : 4.5;
+                const step = count > 7 ? 2.0 : 2.5;
                 // In RTL: index 0 is rightmost, last index is leftmost
                 if (side === 'right') {
                     // Rightmost seat (index 0) highest near screen; each step left slopes downward
@@ -1378,8 +1389,8 @@
                 const rowMaxOffset = wingSide ? getWingSeatOffsetPx(numbers.length - 1, numbers.length, 'right') : 0;
                 return (
                     <div
-                        className="flex justify-center items-start gap-0.5 my-1"
-                        style={wingSide ? { paddingBottom: `${rowMaxOffset}px` } : undefined}
+                        className="flex justify-center items-start gap-0 my-0.5"
+                        style={wingSide ? { paddingBottom: `${Math.max(1, Math.round(rowMaxOffset * 0.45))}px` } : undefined}
                     >
                         {numbers.map((n, idx) => {
                             const offset = wingSide ? getWingSeatOffsetPx(idx, numbers.length, wingSide) : 0;
@@ -1431,8 +1442,8 @@
                         <div
                             onDragOver={(e) => e.preventDefault()}
                             onDrop={(e) => handleDraftDropOnRow(e, sectionKey, rowIdx)}
-                            style={wingSide ? { paddingBottom: `${rowMaxOffset}px` } : undefined}
-                            className="flex justify-center items-start gap-0.5 my-1 py-0.5 px-1 rounded hover:bg-indigo-950/40 border border-transparent hover:border-indigo-500/30"
+                            style={wingSide ? { paddingBottom: `${Math.max(1, Math.round(rowMaxOffset * 0.45))}px` } : undefined}
+                            className="flex justify-center items-start gap-0 my-0.5 px-0.5 rounded hover:bg-indigo-950/40 border border-transparent hover:border-indigo-500/30"
                         >
                             {numbers.map((n, idx) => {
                                 const offset = wingSide ? getWingSeatOffsetPx(idx, numbers.length, wingSide) : 0;
@@ -2203,7 +2214,7 @@
                                                                 {hallLayout.rightWing.map((row, idx) => {
                                                                     const maxOff = getWingSeatOffsetPx(row.length - 1, row.length, 'right');
                                                                     return (
-                                                                        <div key={`rrw-${idx}`} style={{ paddingBottom: `${maxOff}px` }} className="flex justify-center items-start gap-0.5 my-1">
+                                                                        <div key={`rrw-${idx}`} style={{ paddingBottom: `${Math.max(1, Math.round(maxOff * 0.45))}px` }} className="flex justify-center items-start gap-0 my-0.5">
                                                                             {row.map((n, sIdx) => {
                                                                                 const code = String(n);
                                                                                 const off = getWingSeatOffsetPx(sIdx, row.length, 'right');
@@ -2225,7 +2236,7 @@
                                                                 <div className="pt-3 border-t border-slate-800/80">
                                                                     <p className="text-[9px] text-slate-400 mb-1">خلفي أيمن</p>
                                                                     {hallLayout.rightBack.map((row, idx) => (
-                                                                        <div key={`rrb-${idx}`} className="flex justify-center items-center gap-0.5 my-1">
+                                                                        <div key={`rrb-${idx}`} className="flex justify-center items-center gap-0 my-0.5">
                                                                             {row.map(n => {
                                                                                 const code = String(n);
                                                                                 return (
@@ -2247,7 +2258,7 @@
                                                             <div className="flex-1 min-w-max border border-slate-800 p-2.5 rounded-xl bg-slate-900/60 text-center space-y-1">
                                                                 <p className="text-[11px] text-emerald-400 font-bold mb-1">القطاع الأوسط (الصالة الرئيسية)</p>
                                                                 {hallLayout.center.map((row, idx) => (
-                                                                    <div key={`rc-${idx}`} className="flex justify-center gap-0.5 my-1">
+                                                                    <div key={`rc-${idx}`} className="flex justify-center gap-0 my-0.5">
                                                                         {row.map(n => {
                                                                             const code = String(n);
                                                                             return (
@@ -2270,7 +2281,7 @@
                                                                 {hallLayout.leftWing.map((row, idx) => {
                                                                     const maxOff = getWingSeatOffsetPx(row.length - 1, row.length, 'right');
                                                                     return (
-                                                                        <div key={`rlw-${idx}`} style={{ paddingBottom: `${maxOff}px` }} className="flex justify-center items-start gap-0.5 my-1">
+                                                                        <div key={`rlw-${idx}`} style={{ paddingBottom: `${Math.max(1, Math.round(maxOff * 0.45))}px` }} className="flex justify-center items-start gap-0 my-0.5">
                                                                             {row.map((n, sIdx) => {
                                                                                 const code = String(n);
                                                                                 const off = getWingSeatOffsetPx(sIdx, row.length, 'left');
@@ -2292,7 +2303,7 @@
                                                                 <div className="pt-3 border-t border-slate-800/80">
                                                                     <p className="text-[9px] text-slate-400 mb-1">خلفي أيسر</p>
                                                                     {hallLayout.leftBack.map((row, idx) => (
-                                                                        <div key={`rlb-${idx}`} className="flex justify-center items-center gap-0.5 my-1">
+                                                                        <div key={`rlb-${idx}`} className="flex justify-center items-center gap-0 my-0.5">
                                                                             {row.map(n => {
                                                                                 const code = String(n);
                                                                                 return (
