@@ -578,6 +578,51 @@
             return `${prefix}${maxSeq + 1}`;
         }
 
+        function parseSeatNumericCode(seatCode) {
+            const match = String(seatCode || '').trim().match(/\d+/);
+            return match ? parseInt(match[0], 10) : NaN;
+        }
+
+        function getSeatDiscountPercent(seatCode, showDiscounts) {
+            if (!Array.isArray(showDiscounts) || showDiscounts.length === 0) return 0;
+            const seatNum = parseSeatNumericCode(seatCode);
+            const seatStr = String(seatCode || '').trim();
+            let maxDiscount = 0;
+
+            showDiscounts.forEach((rule) => {
+                if (!rule) return;
+                const pct = Number(rule.percent);
+                if (Number.isNaN(pct) || pct <= 0) return;
+                const clampedPct = Math.min(100, Math.max(0, pct));
+
+                const fromNum = parseSeatNumericCode(rule.fromSeat);
+                const toNum = parseSeatNumericCode(rule.toSeat);
+
+                if (!Number.isNaN(seatNum) && !Number.isNaN(fromNum) && !Number.isNaN(toNum)) {
+                    const minRange = Math.min(fromNum, toNum);
+                    const maxRange = Math.max(fromNum, toNum);
+                    if (seatNum >= minRange && seatNum <= maxRange && clampedPct > maxDiscount) {
+                        maxDiscount = clampedPct;
+                    }
+                } else if (seatStr && String(rule.fromSeat || '').trim() === seatStr && clampedPct > maxDiscount) {
+                    maxDiscount = clampedPct;
+                }
+            });
+
+            return maxDiscount;
+        }
+
+        function getSeatFinalPrice(seatCode, basePrice, showDiscounts) {
+            const price = Number(basePrice || 0);
+            const pct = getSeatDiscountPercent(seatCode, showDiscounts);
+            return Math.max(0, price * (1 - pct / 100));
+        }
+
+        function formatMoneyAmount(val) {
+            const num = Number(val || 0);
+            return Number.isInteger(num) ? `${num}` : num.toFixed(2);
+        }
+
         function isShowUpcomingOrToday(show) {
             if (!show || !show.date) return true;
             const dateStr = String(show.date).trim();
@@ -714,6 +759,11 @@
             ]);
             const [seatsData, setSeatsData] = React.useState({});
             const [payments, setPayments] = React.useState({});
+            const [seatDiscountsByShow, setSeatDiscountsByShow] = React.useState({});
+            const [discountFromSeat, setDiscountFromSeat] = React.useState('');
+            const [discountToSeat, setDiscountToSeat] = React.useState('');
+            const [discountPercentInput, setDiscountPercentInput] = React.useState('');
+
             const [pendingBookings, setPendingBookings] = React.useState({});
             const [hallLayout, setHallLayout] = React.useState(() => normalizeHallLayout(null));
 
@@ -770,6 +820,11 @@
                 () => shows.filter(isShowUpcomingOrToday),
                 [shows]
             );
+
+            const currentShowDiscounts = React.useMemo(() => {
+                const raw = seatDiscountsByShow?.[activeShowId] || seatDiscountsByShow?.[String(activeShowId)] || [];
+                return Array.isArray(raw) ? raw.filter(Boolean) : Object.values(raw || {}).filter(Boolean);
+            }, [seatDiscountsByShow, activeShowId]);
 
             const switchMode = (toGuest) => {
                 setGuestMode(toGuest);
@@ -852,6 +907,7 @@
 
                 db.ref('seatsData').on('value', s => setSeatsData(s.exists() ? (s.val() || {}) : {}));
                 db.ref('payments').on('value', s => setPayments(s.exists() ? (s.val() || {}) : {}));
+                db.ref('seatDiscounts').on('value', s => setSeatDiscountsByShow(s.exists() ? (s.val() || {}) : {}));
                 db.ref('pendingBookings').on('value', s => setPendingBookings(s.exists() ? (s.val() || {}) : {}));
                 db.ref('hallLayout').on('value', s => {
                     if (s.exists()) setHallLayout(normalizeHallLayout(s.val()));
@@ -995,11 +1051,18 @@
                     );
                     return;
                 }
-                setSelectedGuestSeats(prev =>
-                    prev.includes(seatCode)
-                        ? prev.filter(n => n !== seatCode)
-                        : [...prev, seatCode]
-                );
+
+                const alreadySelected = selectedGuestSeats.includes(seatCode);
+                if (!alreadySelected) {
+                    const discountPct = getSeatDiscountPercent(seatCode, currentShowDiscounts);
+                    if (discountPct > 0) {
+                        const discountedPrice = getSeatFinalPrice(seatCode, currentShowPrice, currentShowDiscounts);
+                        alert(`تنبيه: الكرسي رقم ${seatCode} عليه خصم ${discountPct}%${currentShowPrice > 0 ? ` (سعر التذكرة بعد الخصم: ${formatMoneyAmount(discountedPrice)} جنيه بدلاً من ${formatMoneyAmount(currentShowPrice)} جنيه)` : ''}.`);
+                    }
+                    setSelectedGuestSeats(prev => [...prev, seatCode]);
+                } else {
+                    setSelectedGuestSeats(prev => prev.filter(n => n !== seatCode));
+                }
             };
 
             const handleReceiptFileChange = async (e) => {
@@ -1022,7 +1085,11 @@
                 const showObj = shows.find(s => Number(s.id) === Number(booking.showId));
                 const showName = showObj ? `${showObj.name}${showObj.date ? ` (${showObj.date})` : ''}` : `حفلة #${booking.showId}`;
                 const price = showObj ? Number(showObj.price || 0) : 0;
-                const total = price * (booking.seats ? booking.seats.length : 0);
+                const showDiscounts = seatDiscountsByShow?.[booking.showId] || seatDiscountsByShow?.[String(booking.showId)] || [];
+                const total = (booking.seats || []).reduce(
+                    (sum, code) => sum + getSeatFinalPrice(code, price, showDiscounts),
+                    0
+                );
                 const receiptLink = booking.id ? buildReceiptViewUrl(booking.id) : '';
                 const receiptLine = (booking.hasReceipt || booking.receiptData)
                     ? (receiptLink
@@ -1037,7 +1104,7 @@
 📱 *رقم التليفون:* ${booking.phone}
 🎪 *الحفلة:* ${showName}
 💺 *الكراسي:* ${(booking.seats || []).join(', ')}
-🎟️ *عدد التذاكر:* ${(booking.seats || []).length}${total > 0 ? `\n💰 *الإجمالي:* ${total} جنيه` : ''}${receiptLine}
+🎟️ *عدد التذاكر:* ${(booking.seats || []).length}${total > 0 ? `\n💰 *الإجمالي:* ${formatMoneyAmount(total)} جنيه` : ''}${receiptLine}
 🆔 *رقم الطلب:* ${booking.id}
 📌 *الحالة:* ${isConfirmed ? 'تم تأكيد الحجز' : 'بانتظار التأكيد'}`
                 );
@@ -1095,6 +1162,42 @@
                 } finally {
                     setSavingPaymentConfig(false);
                 }
+            };
+
+            const handleAddSeatDiscountRule = async (e) => {
+                if (e && e.preventDefault) e.preventDefault();
+                const fromClean = String(discountFromSeat || '').trim();
+                const toClean = String(discountToSeat || '').trim();
+                const pctNum = Number(discountPercentInput);
+
+                if (!fromClean || !toClean) {
+                    alert('برجاء تحديد رقم الكرسي من وإلى.');
+                    return;
+                }
+                if (Number.isNaN(pctNum) || pctNum <= 0 || pctNum > 100) {
+                    alert('برجاء إدخال نسبة خصم صحيحة بين 1 و 100.');
+                    return;
+                }
+
+                const nextRules = [
+                    ...currentShowDiscounts,
+                    {
+                        id: `${Date.now()}`,
+                        fromSeat: fromClean,
+                        toSeat: toClean,
+                        percent: pctNum
+                    }
+                ];
+
+                await db.ref(`seatDiscounts/${activeShowId}`).set(nextRules);
+                setDiscountFromSeat('');
+                setDiscountToSeat('');
+                setDiscountPercentInput('');
+            };
+
+            const handleDeleteSeatDiscountRule = async (ruleId) => {
+                const nextRules = currentShowDiscounts.filter(r => String(r.id) !== String(ruleId));
+                await db.ref(`seatDiscounts/${activeShowId}`).set(nextRules);
             };
 
             const isGuestFormComplete =
@@ -1515,6 +1618,7 @@
                 const seatCode = String(code);
                 const seatInfo = getSeatRecord(seatsData, activeShowId, seatCode);
                 const isSelected = isGuest && selectedGuestSeats.includes(seatCode);
+                const discountPct = getSeatDiscountPercent(seatCode, currentShowDiscounts);
 
                 let statusClass = 'seat-available';
                 if (isSelected) statusClass = 'seat-selected';
@@ -1522,6 +1626,7 @@
                 else if (seatInfo?.status === 'booked') statusClass = 'seat-booked';
                 else if (seatInfo?.status === 'sold') statusClass = 'seat-sold';
 
+                const discountNote = (!seatInfo && discountPct > 0) ? ` [خصم ${discountPct}%]` : '';
                 const statusLabel = seatInfo?.status === 'sold'
                     ? `مبيوع (${seatInfo.seller || ''})`
                     : seatInfo?.status === 'booked'
@@ -1536,7 +1641,7 @@
                         key={seatCode}
                         onClick={() => isGuest ? handleGuestSeatToggle(seatCode) : handleSeatClick(seatCode)}
                         className={`seat-btn ${statusClass}`}
-                        title={`كرسي ${seatCode} - ${isGuest ? (seatInfo ? 'غير متاح' : 'متاح') : statusLabel}`}
+                        title={`كرسي ${seatCode} - ${isGuest ? (seatInfo ? 'غير متاح' : `متاح${discountNote}`) : `${statusLabel}${discountNote}`}`}
                     >
                         {seatCode}
                     </button>
@@ -1786,11 +1891,27 @@
             const pendingList = Object.values(pendingBookings || {}).filter(b => b && b.status === 'pending');
             const activeShowSeatsEntries = Object.entries(seatsData[activeShowId] || seatsData[String(activeShowId)] || {});
 
+            const guestTotalAmount = selectedGuestSeats.reduce(
+                (sum, seatCode) => sum + getSeatFinalPrice(seatCode, currentShowPrice, currentShowDiscounts),
+                0
+            );
+            const selectedAvailableDiscountedSeats = selectedGuestSeats
+                .filter(seatCode => !getSeatRecord(seatsData, activeShowId, seatCode))
+                .map(seatCode => ({
+                    seatCode,
+                    discountPct: getSeatDiscountPercent(seatCode, currentShowDiscounts),
+                    finalPrice: getSeatFinalPrice(seatCode, currentShowPrice, currentShowDiscounts)
+                }))
+                .filter(item => item.discountPct > 0);
+
             if (receiptViewId) {
                 const rShow = receiptViewBooking ? shows.find(s => Number(s.id) === Number(receiptViewBooking.showId)) : null;
                 const rPrice = rShow ? Number(rShow.price || 0) : 0;
+                const rDiscounts = receiptViewBooking
+                    ? (seatDiscountsByShow?.[receiptViewBooking.showId] || seatDiscountsByShow?.[String(receiptViewBooking.showId)] || [])
+                    : [];
                 const rSeats = receiptViewBooking && Array.isArray(receiptViewBooking.seats) ? receiptViewBooking.seats : [];
-                const rTotal = rPrice * rSeats.length;
+                const rTotal = rSeats.reduce((sum, code) => sum + getSeatFinalPrice(code, rPrice, rDiscounts), 0);
 
                 return (
                     <div className="min-h-screen p-3 sm:p-5 bg-slate-950 text-white flex items-center justify-center">
@@ -1827,7 +1948,7 @@
                                         <p><span className="text-slate-400">رقم التليفون:</span> <strong className="text-emerald-300">{receiptViewBooking.phone}</strong></p>
                                         <p><span className="text-slate-400">الحفلة:</span> <strong className="text-slate-200">{rShow ? formatShowOptionLabel(rShow) : `#${receiptViewBooking.showId}`}</strong></p>
                                         <p><span className="text-slate-400">الكراسي:</span> <strong className="text-amber-300">{rSeats.join(', ') || '-'}</strong></p>
-                                        {rTotal > 0 && <p><span className="text-slate-400">الإجمالي:</span> <strong className="text-emerald-400">{rTotal} جنيه</strong></p>}
+                                        {rTotal > 0 && <p><span className="text-slate-400">الإجمالي:</span> <strong className="text-emerald-400">{formatMoneyAmount(rTotal)} جنيه</strong></p>}
                                     </div>
 
                                     {receiptViewBooking.receiptData ? (
@@ -1908,10 +2029,22 @@
                                             <div className="text-[11px] text-slate-300">
                                                 الكراسي المختارة ({selectedGuestSeats.length}): <span className="font-bold text-sky-400">{selectedGuestSeats.length > 0 ? selectedGuestSeats.join(', ') : 'لم يتم اختيار كراسي'}</span>
                                                 {currentShowPrice > 0 && selectedGuestSeats.length > 0 && (
-                                                    <span className="mr-2 text-emerald-400 font-bold">| الإجمالي: {selectedGuestSeats.length * currentShowPrice} جنيه</span>
+                                                    <span className="mr-2 text-emerald-400 font-bold">| الإجمالي: {formatMoneyAmount(guestTotalAmount)} جنيه</span>
                                                 )}
                                             </div>
                                         </div>
+
+                                        {selectedAvailableDiscountedSeats.length > 0 && (
+                                            <div className="bg-amber-950/40 border border-amber-500/40 p-2.5 rounded-xl text-[11px] text-amber-200 space-y-1">
+                                                <p className="font-bold text-amber-300">🎉 تنبيه خصومات على الكراسي المتاحة المختارة:</p>
+                                                {selectedAvailableDiscountedSeats.map(item => (
+                                                    <p key={item.seatCode}>
+                                                        • كرسي رقم <strong>{item.seatCode}</strong>: خصم <strong>{item.discountPct}%</strong>
+                                                        {currentShowPrice > 0 ? ` (السعر بعد الخصم: ${formatMoneyAmount(item.finalPrice)} جنيه)` : ''}
+                                                    </p>
+                                                ))}
+                                            </div>
+                                        )}
 
                                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                             <div>
@@ -2164,52 +2297,149 @@
                                     </div>
                                 )}
 
-                                {activeTab === 'finances' && userPerms.finances && (
-                                    <div className="space-y-4 text-xs">
-                                        <h2 className="text-base font-bold text-emerald-400">💰 المالية وتتبع حسابات البائعين</h2>
-                                        {users.filter(u => u.role !== 'developer').map(user => {
-                                            const ticketPrice = currentShowPrice || 50;
+                                {activeTab === 'finances' && userPerms.finances && (() => {
+                                    const ticketPrice = currentShowPrice || 50;
+                                    const totalAllBookedValue = activeShowSeatsEntries
+                                        .filter(([_, info]) => info && info.status === 'booked')
+                                        .reduce((sum, [seatCode]) => sum + getSeatFinalPrice(seatCode, ticketPrice, currentShowDiscounts), 0);
+                                    const totalAllSoldValue = activeShowSeatsEntries
+                                        .filter(([_, info]) => info && info.status === 'sold')
+                                        .reduce((sum, [seatCode]) => sum + getSeatFinalPrice(seatCode, ticketPrice, currentShowDiscounts), 0);
 
-                                            const userShowSeats = activeShowSeatsEntries.map(([_, info]) => info).filter(info => info && info.username === user.username);
-                                            const bookedCount = userShowSeats.filter(info => info.status === 'booked').length;
-                                            const soldCount = userShowSeats.filter(info => info.status === 'sold').length;
+                                    return (
+                                        <div className="space-y-4 text-xs">
+                                            <h2 className="text-base font-bold text-emerald-400">💰 المالية وتتبع حسابات البائعين</h2>
 
-                                            const bookedValue = bookedCount * ticketPrice;
-                                            const soldValue = soldCount * ticketPrice;
-                                            const totalRequired = soldValue;
-
-                                            const paidAmount = payments[`${activeShowId}_${user.username}`] || 0;
-                                            const remaining = totalRequired - paidAmount;
-
-                                            return (
-                                                <div key={user.username} className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
-                                                    <div className="flex justify-between items-center border-b border-slate-800 pb-2">
-                                                        <span className="font-bold text-sm text-emerald-300">{user.name}</span>
-                                                        <span className="text-slate-400">سعر التذكرة: {ticketPrice} جنيه</span>
-                                                    </div>
-                                                    <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-center">
-                                                        <div className="bg-slate-900 p-2.5 rounded-lg">
-                                                            <p className="text-slate-400">قيم الحجوزات ({bookedCount}):</p>
-                                                            <p className="font-bold text-emerald-400">{bookedValue} جنيه</p>
-                                                        </div>
-                                                        <div className="bg-slate-900 p-2.5 rounded-lg">
-                                                            <p className="text-slate-400">قيمة المبيعات ({soldCount}):</p>
-                                                            <p className="font-bold text-red-400">{soldValue} جنيه</p>
-                                                        </div>
-                                                        <div className="bg-slate-900 p-2.5 rounded-lg">
-                                                            <p className="text-slate-400">المبلغ المسلم:</p>
-                                                            <input type="number" value={paidAmount} onChange={(e) => db.ref(`payments/${activeShowId}_${user.username}`).set(Number(e.target.value))} className="w-full bg-slate-950 border border-slate-800 p-1.5 rounded text-white mt-1" />
-                                                        </div>
-                                                        <div className="bg-slate-900 p-2.5 rounded-lg">
-                                                            <p className="text-slate-400">المتبقي على البائع:</p>
-                                                            <p className="font-bold text-red-400 text-sm">{remaining} جنيه</p>
-                                                        </div>
-                                                    </div>
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                                <div className="bg-emerald-950/35 border border-emerald-700/40 p-3.5 rounded-xl">
+                                                    <p className="text-emerald-300 text-[11px]">إجمالي مبلغ الحجوزات (للحفلة الحالية)</p>
+                                                    <p className="text-lg font-bold text-emerald-400 mt-1">{formatMoneyAmount(totalAllBookedValue)} جنيه</p>
                                                 </div>
-                                            );
-                                        })}
-                                    </div>
-                                )}
+                                                <div className="bg-red-950/35 border border-red-700/40 p-3.5 rounded-xl">
+                                                    <p className="text-red-300 text-[11px]">إجمالي مبلغ المبيعات (للحفلة الحالية)</p>
+                                                    <p className="text-lg font-bold text-red-400 mt-1">{formatMoneyAmount(totalAllSoldValue)} جنيه</p>
+                                                </div>
+                                            </div>
+
+                                            <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
+                                                <div>
+                                                    <p className="font-bold text-amber-300 text-xs">🏷️ خصومات الكراسي (من كرسي إلى كرسي بنسبة %)</p>
+                                                    <p className="text-[10px] text-slate-400 mt-0.5">يُطبق الخصم تلقائياً على حسابات المالية والإجماليات، ويظهر تنبيه للجمهور إذا اختار كرسياً متاحاً ضمن النطاق المحدد.</p>
+                                                </div>
+
+                                                <form onSubmit={handleAddSeatDiscountRule} className="grid grid-cols-1 sm:grid-cols-4 gap-2 items-end">
+                                                    <div>
+                                                        <label className="block text-[10px] text-slate-300 mb-1">من كرسي رقم</label>
+                                                        <input
+                                                            type="text"
+                                                            value={discountFromSeat}
+                                                            onChange={(e) => setDiscountFromSeat(e.target.value)}
+                                                            placeholder="مثال: 1"
+                                                            className="w-full bg-slate-900 border border-slate-800 p-2 rounded-lg text-white"
+                                                        />
+                                                    </div>
+                                                    <div>
+                                                        <label className="block text-[10px] text-slate-300 mb-1">إلى كرسي رقم</label>
+                                                        <input
+                                                            type="text"
+                                                            value={discountToSeat}
+                                                            onChange={(e) => setDiscountToSeat(e.target.value)}
+                                                            placeholder="مثال: 20"
+                                                            className="w-full bg-slate-900 border border-slate-800 p-2 rounded-lg text-white"
+                                                        />
+                                                    </div>
+                                                    <div>
+                                                        <label className="block text-[10px] text-slate-300 mb-1">نسبة الخصم (%)</label>
+                                                        <input
+                                                            type="number"
+                                                            min="1"
+                                                            max="100"
+                                                            step="any"
+                                                            value={discountPercentInput}
+                                                            onChange={(e) => setDiscountPercentInput(e.target.value)}
+                                                            placeholder="مثال: 20"
+                                                            className="w-full bg-slate-900 border border-slate-800 p-2 rounded-lg text-white"
+                                                        />
+                                                    </div>
+                                                    <button
+                                                        type="submit"
+                                                        className="bg-amber-600 hover:bg-amber-500 text-white p-2 rounded-lg font-bold"
+                                                    >
+                                                        + إضافة خصم كراسي
+                                                    </button>
+                                                </form>
+
+                                                {currentShowDiscounts.length > 0 && (
+                                                    <div className="space-y-1.5 pt-1">
+                                                        {currentShowDiscounts.map((rule) => (
+                                                            <div key={rule.id} className="bg-slate-900 p-2.5 rounded-lg border border-slate-800 flex justify-between items-center text-[11px]">
+                                                                <span>
+                                                                    كراسي من <strong className="text-sky-400">{rule.fromSeat}</strong> إلى <strong className="text-sky-400">{rule.toSeat}</strong> — خصم <strong className="text-amber-300">{rule.percent}%</strong>
+                                                                </span>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleDeleteSeatDiscountRule(rule.id)}
+                                                                    className="text-red-400 hover:text-red-300 font-bold"
+                                                                >
+                                                                    حذف
+                                                                </button>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                )}
+                                            </div>
+
+                                            {users.filter(u => u.role !== 'developer').map(user => {
+                                                const userEntries = activeShowSeatsEntries.filter(([_, info]) => info && info.username === user.username);
+                                                const bookedEntries = userEntries.filter(([_, info]) => info.status === 'booked');
+                                                const soldEntries = userEntries.filter(([_, info]) => info.status === 'sold');
+
+                                                const bookedCount = bookedEntries.length;
+                                                const soldCount = soldEntries.length;
+
+                                                const bookedValue = bookedEntries.reduce(
+                                                    (sum, [seatCode]) => sum + getSeatFinalPrice(seatCode, ticketPrice, currentShowDiscounts),
+                                                    0
+                                                );
+                                                const soldValue = soldEntries.reduce(
+                                                    (sum, [seatCode]) => sum + getSeatFinalPrice(seatCode, ticketPrice, currentShowDiscounts),
+                                                    0
+                                                );
+                                                const totalRequired = soldValue;
+
+                                                const paidAmount = payments[`${activeShowId}_${user.username}`] || 0;
+                                                const remaining = totalRequired - paidAmount;
+
+                                                return (
+                                                    <div key={user.username} className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
+                                                        <div className="flex justify-between items-center border-b border-slate-800 pb-2">
+                                                            <span className="font-bold text-sm text-emerald-300">{user.name}</span>
+                                                            <span className="text-slate-400">سعر التذكرة الأساسي: {ticketPrice} جنيه</span>
+                                                        </div>
+                                                        <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-center">
+                                                            <div className="bg-slate-900 p-2.5 rounded-lg">
+                                                                <p className="text-slate-400">قيم الحجوزات ({bookedCount}):</p>
+                                                                <p className="font-bold text-emerald-400">{formatMoneyAmount(bookedValue)} جنيه</p>
+                                                            </div>
+                                                            <div className="bg-slate-900 p-2.5 rounded-lg">
+                                                                <p className="text-slate-400">قيمة المبيعات ({soldCount}):</p>
+                                                                <p className="font-bold text-red-400">{formatMoneyAmount(soldValue)} جنيه</p>
+                                                            </div>
+                                                            <div className="bg-slate-900 p-2.5 rounded-lg">
+                                                                <p className="text-slate-400">المبلغ المسلم:</p>
+                                                                <input type="number" value={paidAmount} onChange={(e) => db.ref(`payments/${activeShowId}_${user.username}`).set(Number(e.target.value))} className="w-full bg-slate-950 border border-slate-800 p-1.5 rounded text-white mt-1" />
+                                                            </div>
+                                                            <div className="bg-slate-900 p-2.5 rounded-lg">
+                                                                <p className="text-slate-400">المتبقي على البائع:</p>
+                                                                <p className="font-bold text-red-400 text-sm">{formatMoneyAmount(remaining)} جنيه</p>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    );
+                                })()}
 
                                 {activeTab === 'users' && isDeveloperUser && (
                                     <div className="space-y-3 text-xs">
