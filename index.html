@@ -55,6 +55,7 @@
             pending: false,
             reports: true,
             finances: false,
+            discounts: false,
             users: false,
             shows: false
         };
@@ -65,6 +66,7 @@
             pending: true,
             reports: true,
             finances: true,
+            discounts: true,
             users: true,
             shows: true
         };
@@ -998,6 +1000,7 @@
 
             const isDeveloperUser = Boolean(currentUser && (currentUser.role === 'developer' || String(currentUser.username || '').toLowerCase() === 'developer'));
             const userPerms = isDeveloperUser ? DEV_PERMS : { ...DEFAULT_PERMS, ...(currentUser?.permissions || {}) };
+            const canManageDiscounts = Boolean(isDeveloperUser || userPerms.discounts);
 
             const handleSeatClick = (seatCode) => {
                 if (!currentUser || !userPerms.seats) return;
@@ -1054,11 +1057,6 @@
 
                 const alreadySelected = selectedGuestSeats.includes(seatCode);
                 if (!alreadySelected) {
-                    const discountPct = getSeatDiscountPercent(seatCode, currentShowDiscounts);
-                    if (discountPct > 0) {
-                        const discountedPrice = getSeatFinalPrice(seatCode, currentShowPrice, currentShowDiscounts);
-                        alert(`تنبيه: الكرسي رقم ${seatCode} عليه خصم ${discountPct}%${currentShowPrice > 0 ? ` (سعر التذكرة بعد الخصم: ${formatMoneyAmount(discountedPrice)} جنيه بدلاً من ${formatMoneyAmount(currentShowPrice)} جنيه)` : ''}.`);
-                    }
                     setSelectedGuestSeats(prev => [...prev, seatCode]);
                 } else {
                     setSelectedGuestSeats(prev => prev.filter(n => n !== seatCode));
@@ -1166,6 +1164,10 @@
 
             const handleAddSeatDiscountRule = async (e) => {
                 if (e && e.preventDefault) e.preventDefault();
+                if (!canManageDiscounts) {
+                    alert('لا تملك صلاحية إدارة خصومات الكراسي.');
+                    return;
+                }
                 const fromClean = String(discountFromSeat || '').trim();
                 const toClean = String(discountToSeat || '').trim();
                 const pctNum = Number(discountPercentInput);
@@ -1196,6 +1198,10 @@
             };
 
             const handleDeleteSeatDiscountRule = async (ruleId) => {
+                if (!canManageDiscounts) {
+                    alert('لا تملك صلاحية إدارة خصومات الكراسي.');
+                    return;
+                }
                 const nextRules = currentShowDiscounts.filter(r => String(r.id) !== String(ruleId));
                 await db.ref(`seatDiscounts/${activeShowId}`).set(nextRules);
             };
@@ -2321,73 +2327,75 @@
                                                 </div>
                                             </div>
 
-                                            <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
-                                                <div>
-                                                    <p className="font-bold text-amber-300 text-xs">🏷️ خصومات الكراسي (من كرسي إلى كرسي بنسبة %)</p>
-                                                    <p className="text-[10px] text-slate-400 mt-0.5">يُطبق الخصم تلقائياً على حسابات المالية والإجماليات، ويظهر تنبيه للجمهور إذا اختار كرسياً متاحاً ضمن النطاق المحدد.</p>
+                                            {canManageDiscounts && (
+                                                <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
+                                                    <div>
+                                                        <p className="font-bold text-amber-300 text-xs">🏷️ خصومات الكراسي (من كرسي إلى كرسي بنسبة %)</p>
+                                                        <p className="text-[10px] text-slate-400 mt-0.5">يُطبق الخصم تلقائياً على حسابات المالية والإجماليات، ويظهر تنبيه للجمهور إذا اختار كرسياً متاحاً ضمن النطاق المحدد.</p>
+                                                    </div>
+
+                                                    <form onSubmit={handleAddSeatDiscountRule} className="grid grid-cols-1 sm:grid-cols-4 gap-2 items-end">
+                                                        <div>
+                                                            <label className="block text-[10px] text-slate-300 mb-1">من كرسي رقم</label>
+                                                            <input
+                                                                type="text"
+                                                                value={discountFromSeat}
+                                                                onChange={(e) => setDiscountFromSeat(e.target.value)}
+                                                                placeholder="مثال: 1"
+                                                                className="w-full bg-slate-900 border border-slate-800 p-2 rounded-lg text-white"
+                                                            />
+                                                        </div>
+                                                        <div>
+                                                            <label className="block text-[10px] text-slate-300 mb-1">إلى كرسي رقم</label>
+                                                            <input
+                                                                type="text"
+                                                                value={discountToSeat}
+                                                                onChange={(e) => setDiscountToSeat(e.target.value)}
+                                                                placeholder="مثال: 20"
+                                                                className="w-full bg-slate-900 border border-slate-800 p-2 rounded-lg text-white"
+                                                            />
+                                                        </div>
+                                                        <div>
+                                                            <label className="block text-[10px] text-slate-300 mb-1">نسبة الخصم (%)</label>
+                                                            <input
+                                                                type="number"
+                                                                min="1"
+                                                                max="100"
+                                                                step="any"
+                                                                value={discountPercentInput}
+                                                                onChange={(e) => setDiscountPercentInput(e.target.value)}
+                                                                placeholder="مثال: 20"
+                                                                className="w-full bg-slate-900 border border-slate-800 p-2 rounded-lg text-white"
+                                                            />
+                                                        </div>
+                                                        <button
+                                                            type="submit"
+                                                            className="bg-amber-600 hover:bg-amber-500 text-white p-2 rounded-lg font-bold"
+                                                        >
+                                                            + إضافة خصم كراسي
+                                                        </button>
+                                                    </form>
+
+                                                    {currentShowDiscounts.length > 0 && (
+                                                        <div className="space-y-1.5 pt-1">
+                                                            {currentShowDiscounts.map((rule) => (
+                                                                <div key={rule.id} className="bg-slate-900 p-2.5 rounded-lg border border-slate-800 flex justify-between items-center text-[11px]">
+                                                                    <span>
+                                                                        كراسي من <strong className="text-sky-400">{rule.fromSeat}</strong> إلى <strong className="text-sky-400">{rule.toSeat}</strong> — خصم <strong className="text-amber-300">{rule.percent}%</strong>
+                                                                    </span>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => handleDeleteSeatDiscountRule(rule.id)}
+                                                                        className="text-red-400 hover:text-red-300 font-bold"
+                                                                    >
+                                                                        حذف
+                                                                    </button>
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                    )}
                                                 </div>
-
-                                                <form onSubmit={handleAddSeatDiscountRule} className="grid grid-cols-1 sm:grid-cols-4 gap-2 items-end">
-                                                    <div>
-                                                        <label className="block text-[10px] text-slate-300 mb-1">من كرسي رقم</label>
-                                                        <input
-                                                            type="text"
-                                                            value={discountFromSeat}
-                                                            onChange={(e) => setDiscountFromSeat(e.target.value)}
-                                                            placeholder="مثال: 1"
-                                                            className="w-full bg-slate-900 border border-slate-800 p-2 rounded-lg text-white"
-                                                        />
-                                                    </div>
-                                                    <div>
-                                                        <label className="block text-[10px] text-slate-300 mb-1">إلى كرسي رقم</label>
-                                                        <input
-                                                            type="text"
-                                                            value={discountToSeat}
-                                                            onChange={(e) => setDiscountToSeat(e.target.value)}
-                                                            placeholder="مثال: 20"
-                                                            className="w-full bg-slate-900 border border-slate-800 p-2 rounded-lg text-white"
-                                                        />
-                                                    </div>
-                                                    <div>
-                                                        <label className="block text-[10px] text-slate-300 mb-1">نسبة الخصم (%)</label>
-                                                        <input
-                                                            type="number"
-                                                            min="1"
-                                                            max="100"
-                                                            step="any"
-                                                            value={discountPercentInput}
-                                                            onChange={(e) => setDiscountPercentInput(e.target.value)}
-                                                            placeholder="مثال: 20"
-                                                            className="w-full bg-slate-900 border border-slate-800 p-2 rounded-lg text-white"
-                                                        />
-                                                    </div>
-                                                    <button
-                                                        type="submit"
-                                                        className="bg-amber-600 hover:bg-amber-500 text-white p-2 rounded-lg font-bold"
-                                                    >
-                                                        + إضافة خصم كراسي
-                                                    </button>
-                                                </form>
-
-                                                {currentShowDiscounts.length > 0 && (
-                                                    <div className="space-y-1.5 pt-1">
-                                                        {currentShowDiscounts.map((rule) => (
-                                                            <div key={rule.id} className="bg-slate-900 p-2.5 rounded-lg border border-slate-800 flex justify-between items-center text-[11px]">
-                                                                <span>
-                                                                    كراسي من <strong className="text-sky-400">{rule.fromSeat}</strong> إلى <strong className="text-sky-400">{rule.toSeat}</strong> — خصم <strong className="text-amber-300">{rule.percent}%</strong>
-                                                                </span>
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => handleDeleteSeatDiscountRule(rule.id)}
-                                                                    className="text-red-400 hover:text-red-300 font-bold"
-                                                                >
-                                                                    حذف
-                                                                </button>
-                                                            </div>
-                                                        ))}
-                                                    </div>
-                                                )}
-                                            </div>
+                                            )}
 
                                             {users.filter(u => u.role !== 'developer').map(user => {
                                                 const userEntries = activeShowSeatsEntries.filter(([_, info]) => info && info.username === user.username);
@@ -2469,6 +2477,7 @@
                                                     <label className="flex items-center gap-1"><input type="checkbox" checked={Boolean(newPerms.pending)} onChange={e=>setNewPerms({...newPerms, pending: e.target.checked})} /> طلبات الحجز المعلقة</label>
                                                     <label className="flex items-center gap-1"><input type="checkbox" checked={Boolean(newPerms.reports)} onChange={e=>setNewPerms({...newPerms, reports: e.target.checked})} /> التقارير</label>
                                                     <label className="flex items-center gap-1"><input type="checkbox" checked={Boolean(newPerms.finances)} onChange={e=>setNewPerms({...newPerms, finances: e.target.checked})} /> المالية</label>
+                                                    <label className="flex items-center gap-1"><input type="checkbox" checked={Boolean(newPerms.discounts)} onChange={e=>setNewPerms({...newPerms, discounts: e.target.checked})} /> إدارة خصومات الكراسي</label>
                                                     <label className="flex items-center gap-1"><input type="checkbox" checked={Boolean(newPerms.shows)} onChange={e=>setNewPerms({...newPerms, shows: e.target.checked})} /> الحفلات</label>
                                                 </div>
                                             </div>
@@ -2497,6 +2506,7 @@
                                                     p.pending && 'طلبات الحجز',
                                                     p.reports && 'التقارير',
                                                     p.finances && 'المالية',
+                                                    p.discounts && 'إدارة خصومات الكراسي',
                                                     p.shows && 'الحفلات'
                                                 ].filter(Boolean).join('، ');
                                                 return (
