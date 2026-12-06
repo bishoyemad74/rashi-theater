@@ -1628,10 +1628,17 @@
                 const discountPct = getSeatDiscountPercent(seatCode, currentShowDiscounts);
 
                 let statusClass = 'seat-available';
-                if (isSelected) statusClass = 'seat-selected';
-                else if (seatInfo?.status === 'pending') statusClass = 'seat-pending';
-                else if (seatInfo?.status === 'booked') statusClass = 'seat-booked';
-                else if (seatInfo?.status === 'sold') statusClass = 'seat-sold';
+                if (isSelected) {
+                    statusClass = 'seat-selected';
+                } else if (seatInfo?.status === 'pending') {
+                    statusClass = 'seat-pending';
+                } else if (isGuest && seatInfo) {
+                    statusClass = 'seat-sold';
+                } else if (seatInfo?.status === 'booked') {
+                    statusClass = 'seat-booked';
+                } else if (seatInfo?.status === 'sold') {
+                    statusClass = 'seat-sold';
+                }
 
                 const discountNote = (!seatInfo && discountPct > 0) ? ` [خصم ${discountPct}%]` : '';
                 const statusLabel = seatInfo?.status === 'sold'
@@ -1642,13 +1649,19 @@
                             ? 'قيد التأكيد'
                             : 'متاح';
 
+                const guestTitle = !seatInfo
+                    ? `كرسي ${seatCode} - متاح${discountNote}`
+                    : seatInfo.status === 'pending'
+                        ? `كرسي ${seatCode} - قيد التأكيد`
+                        : `كرسي ${seatCode} - غير متاح`;
+
                 return (
                     <button
                         type="button"
                         key={seatCode}
                         onClick={() => isGuest ? handleGuestSeatToggle(seatCode) : handleSeatClick(seatCode)}
                         className={`seat-btn ${statusClass}`}
-                        title={`كرسي ${seatCode} - ${isGuest ? (seatInfo ? 'غير متاح' : `متاح${discountNote}`) : `${statusLabel}${discountNote}`}`}
+                        title={isGuest ? guestTitle : `كرسي ${seatCode} - ${statusLabel}${discountNote}`}
                     >
                         {seatCode}
                     </button>
@@ -1831,8 +1844,8 @@
                             <div className="flex items-center gap-1"><span className="w-2.5 h-2.5 bg-slate-800 border rounded-full"></span> متاح</div>
                             {isGuest && <div className="flex items-center gap-1"><span className="w-2.5 h-2.5 bg-sky-600 rounded-full"></span> مختارك</div>}
                             <div className="flex items-center gap-1"><span className="w-2.5 h-2.5 bg-amber-600 rounded-full"></span> قيد التأكيد</div>
-                            <div className="flex items-center gap-1"><span className="w-2.5 h-2.5 bg-emerald-600 rounded-full"></span> حجز</div>
-                            <div className="flex items-center gap-1"><span className="w-2.5 h-2.5 bg-red-600 rounded-full"></span> بيع</div>
+                            {!isGuest && <div className="flex items-center gap-1"><span className="w-2.5 h-2.5 bg-emerald-600 rounded-full"></span> حجز</div>}
+                            <div className="flex items-center gap-1"><span className="w-2.5 h-2.5 bg-red-600 rounded-full"></span> {isGuest ? 'غير متاح' : 'بيع'}</div>
                         </div>
                     </div>
 
