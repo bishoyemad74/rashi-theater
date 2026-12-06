@@ -1372,7 +1372,7 @@
 
             const getWingSeatOffsetPx = (seatIdx, totalInRow, side) => {
                 const count = Math.max(1, totalInRow);
-                const step = count > 7 ? 2.0 : 2.5;
+                const step = count > 7 ? 2.5 : 3.2;
                 // In RTL: index 0 is rightmost, last index is leftmost
                 if (side === 'right') {
                     // Rightmost seat (index 0) highest near screen; each step left slopes downward
@@ -1389,7 +1389,7 @@
                 const rowMaxOffset = wingSide ? getWingSeatOffsetPx(numbers.length - 1, numbers.length, 'right') : 0;
                 return (
                     <div
-                        className="flex justify-center items-start gap-0 my-0.5"
+                        className="flex justify-center items-start gap-[1.5px] my-0.5"
                         style={wingSide ? { paddingBottom: `${Math.max(1, Math.round(rowMaxOffset * 0.45))}px` } : undefined}
                     >
                         {numbers.map((n, idx) => {
@@ -2214,7 +2214,7 @@
                                                                 {hallLayout.rightWing.map((row, idx) => {
                                                                     const maxOff = getWingSeatOffsetPx(row.length - 1, row.length, 'right');
                                                                     return (
-                                                                        <div key={`rrw-${idx}`} style={{ paddingBottom: `${Math.max(1, Math.round(maxOff * 0.45))}px` }} className="flex justify-center items-start gap-0 my-0.5">
+                                                                        <div key={`rrw-${idx}`} style={{ paddingBottom: `${Math.max(1, Math.round(maxOff * 0.45))}px` }} className="flex justify-center items-start gap-[1.5px] my-0.5">
                                                                             {row.map((n, sIdx) => {
                                                                                 const code = String(n);
                                                                                 const off = getWingSeatOffsetPx(sIdx, row.length, 'right');
@@ -2236,7 +2236,7 @@
                                                                 <div className="pt-3 border-t border-slate-800/80">
                                                                     <p className="text-[9px] text-slate-400 mb-1">خلفي أيمن</p>
                                                                     {hallLayout.rightBack.map((row, idx) => (
-                                                                        <div key={`rrb-${idx}`} className="flex justify-center items-center gap-0 my-0.5">
+                                                                        <div key={`rrb-${idx}`} className="flex justify-center items-center gap-[1.5px] my-0.5">
                                                                             {row.map(n => {
                                                                                 const code = String(n);
                                                                                 return (
@@ -2258,7 +2258,7 @@
                                                             <div className="flex-1 min-w-max border border-slate-800 p-2.5 rounded-xl bg-slate-900/60 text-center space-y-1">
                                                                 <p className="text-[11px] text-emerald-400 font-bold mb-1">القطاع الأوسط (الصالة الرئيسية)</p>
                                                                 {hallLayout.center.map((row, idx) => (
-                                                                    <div key={`rc-${idx}`} className="flex justify-center gap-0 my-0.5">
+                                                                    <div key={`rc-${idx}`} className="flex justify-center gap-[1.5px] my-0.5">
                                                                         {row.map(n => {
                                                                             const code = String(n);
                                                                             return (
@@ -2281,7 +2281,7 @@
                                                                 {hallLayout.leftWing.map((row, idx) => {
                                                                     const maxOff = getWingSeatOffsetPx(row.length - 1, row.length, 'right');
                                                                     return (
-                                                                        <div key={`rlw-${idx}`} style={{ paddingBottom: `${Math.max(1, Math.round(maxOff * 0.45))}px` }} className="flex justify-center items-start gap-0 my-0.5">
+                                                                        <div key={`rlw-${idx}`} style={{ paddingBottom: `${Math.max(1, Math.round(maxOff * 0.45))}px` }} className="flex justify-center items-start gap-[1.5px] my-0.5">
                                                                             {row.map((n, sIdx) => {
                                                                                 const code = String(n);
                                                                                 const off = getWingSeatOffsetPx(sIdx, row.length, 'left');
@@ -2303,7 +2303,7 @@
                                                                 <div className="pt-3 border-t border-slate-800/80">
                                                                     <p className="text-[9px] text-slate-400 mb-1">خلفي أيسر</p>
                                                                     {hallLayout.leftBack.map((row, idx) => (
-                                                                        <div key={`rlb-${idx}`} className="flex justify-center items-center gap-0 my-0.5">
+                                                                        <div key={`rlb-${idx}`} className="flex justify-center items-center gap-[1.5px] my-0.5">
                                                                             {row.map(n => {
                                                                                 const code = String(n);
                                                                                 return (
