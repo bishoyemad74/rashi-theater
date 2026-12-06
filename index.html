@@ -47,9 +47,27 @@
         const ADMIN_WHATSAPP = "201207969489";
         const INSTAPAY_LINK = "https://ipn.eg/S/bishoyemadlabib/instapay/9DENKJ";
         const INSTAPAY_HANDLE = "bishoyemadlabib@instapay";
+        const MIN_GUEST_NAME_LENGTH = 10;
 
-        const DEFAULT_PERMS = { seats: true, pending: false, reports: true, finances: false, users: false, shows: false };
-        const DEV_PERMS = { seats: true, pending: true, reports: true, finances: true, users: true, shows: true };
+        const DEFAULT_PERMS = {
+            seats: true,
+            editOtherSeats: false,
+            pending: false,
+            reports: true,
+            finances: false,
+            users: false,
+            shows: false
+        };
+
+        const DEV_PERMS = {
+            seats: true,
+            editOtherSeats: true,
+            pending: true,
+            reports: true,
+            finances: true,
+            users: true,
+            shows: true
+        };
 
         const DEFAULT_HALL_LAYOUT = {
                     "rightWing": [
@@ -533,6 +551,33 @@
             return `${y}-${m}-${d}`;
         }
 
+        function getCompactTodayDate() {
+            return getTodayIsoDate().replace(/-/g, '');
+        }
+
+        function generateDailyBookingId(existingPendingMap) {
+            const compactDate = getCompactTodayDate();
+            const prefix = `LightTeam-${compactDate}-`;
+            let maxSeq = 0;
+
+            const keys = Object.keys(existingPendingMap || {});
+            keys.forEach((key) => {
+                const entry = existingPendingMap[key];
+                const candidateIds = [String(key || ''), String(entry?.id || '')];
+                candidateIds.forEach((idStr) => {
+                    if (idStr.startsWith(prefix)) {
+                        const suffix = idStr.slice(prefix.length);
+                        const num = parseInt(suffix, 10);
+                        if (!Number.isNaN(num) && num > maxSeq) {
+                            maxSeq = num;
+                        }
+                    }
+                });
+            });
+
+            return `${prefix}${maxSeq + 1}`;
+        }
+
         function isShowUpcomingOrToday(show) {
             if (!show || !show.date) return true;
             const dateStr = String(show.date).trim();
@@ -902,7 +947,7 @@
                 if (!currentUser || !userPerms.seats) return;
                 const currentShowSeats = { ...(seatsData[activeShowId] || seatsData[String(activeShowId)] || {}) };
                 const currentSeat = currentShowSeats[seatCode] || currentShowSeats[String(seatCode)];
-                const isAdminOrDev = isDeveloperUser || currentUser.role === 'admin';
+                const canModifyOtherSeat = Boolean(isDeveloperUser || userPerms.editOtherSeats);
 
                 if (currentSeat?.status === 'pending') {
                     alert('هذا المقعد قيد انتظار تأكيد حجز أونلاين؛ راجع تبويب "طلبات الحجز" لتأكيده أو رفضه.');
@@ -917,7 +962,7 @@
                         time: new Date().toLocaleTimeString('ar-EG')
                     };
                 } else if (currentSeat.status === 'booked') {
-                    if (currentSeat.username === currentUser.username || isAdminOrDev) {
+                    if (currentSeat.username === currentUser.username || canModifyOtherSeat) {
                         currentShowSeats[seatCode] = {
                             status: 'sold',
                             seller: currentUser.name,
@@ -925,11 +970,11 @@
                             time: new Date().toLocaleTimeString('ar-EG')
                         };
                     } else {
-                        alert('عفواً، هذا المقعد محجوز بواسطة بائع آخر!');
+                        alert('عفواً، هذا المقعد محجوز بواسطة بائع آخر ولا تملك صلاحية تعديله!');
                         return;
                     }
                 } else if (currentSeat.status === 'sold') {
-                    if (currentSeat.username === currentUser.username || isAdminOrDev) {
+                    if (currentSeat.username === currentUser.username || canModifyOtherSeat) {
                         delete currentShowSeats[seatCode];
                         delete currentShowSeats[String(seatCode)];
                     } else {
@@ -1053,7 +1098,7 @@
             };
 
             const isGuestFormComplete =
-                String(guestName || '').trim().length > 0 &&
+                String(guestName || '').trim().length >= MIN_GUEST_NAME_LENGTH &&
                 isValidElevenDigitPhone(guestPhone) &&
                 Boolean(transferReceiptBase64) &&
                 selectedGuestSeats.length > 0;
@@ -1063,8 +1108,8 @@
                 const cleanName = String(guestName || '').trim();
                 const cleanPhone = extractElevenDigitsPhone(guestPhone);
 
-                if (!cleanName) {
-                    alert('برجاء إدخال الاسم الكامل.');
+                if (cleanName.length < MIN_GUEST_NAME_LENGTH) {
+                    alert(`برجاء إدخال الاسم الكامل (${MIN_GUEST_NAME_LENGTH} أحرف على الأقل).`);
                     return;
                 }
                 if (!isValidElevenDigitPhone(cleanPhone)) {
@@ -1082,8 +1127,14 @@
 
                 setSubmittingGuest(true);
                 try {
-                    const snap = await db.ref(`seatsData/${activeShowId}`).once('value');
-                    const latestSeats = snap.exists() ? (snap.val() || {}) : {};
+                    const [seatsSnap, pendingSnap] = await Promise.all([
+                        db.ref(`seatsData/${activeShowId}`).once('value'),
+                        db.ref('pendingBookings').once('value')
+                    ]);
+
+                    const latestSeats = seatsSnap.exists() ? (seatsSnap.val() || {}) : {};
+                    const latestPending = pendingSnap.exists() ? (pendingSnap.val() || {}) : {};
+
                     const conflict = selectedGuestSeats.find(code => Boolean(latestSeats[code] || latestSeats[String(code)]));
                     if (conflict) {
                         alert(`عذراً، المقعد رقم ${conflict} لم يعد متاحاً. تم تحديث الخريطة.`);
@@ -1092,8 +1143,7 @@
                         return;
                     }
 
-                    const newRef = db.ref('pendingBookings').push();
-                    const bookingId = newRef.key;
+                    const bookingId = generateDailyBookingId(latestPending);
                     const bookingRecord = {
                         id: bookingId,
                         showId: activeShowId,
@@ -1121,7 +1171,7 @@
                         };
                     });
 
-                    await newRef.set(bookingRecord);
+                    await db.ref(`pendingBookings/${bookingId}`).set(bookingRecord);
                     await db.ref(`seatsData/${activeShowId}`).set(updatedShowSeats);
 
                     setLastSubmittedBooking(bookingRecord);
@@ -1816,7 +1866,7 @@
                             <div className="bg-slate-900 p-3 rounded-2xl flex flex-wrap justify-between items-center border border-slate-800 gap-2">
                                 <div>
                                     <h1 className="text-base font-bold text-emerald-400">مسرح راشي - حجز التذاكر للجمهور</h1>
-                                    <p className="text-[10px] text-slate-400">اختر الحفلة والكراسي المتاحة ثم أدخل الاسم ورقم التليفون (11 رقم) وارفع صورة التحويل</p>
+                                    <p className="text-[10px] text-slate-400">اختر الحفلة والكراسي المتاحة ثم أدخل الاسم (10 أحرف على الأقل) ورقم التليفون (11 رقم) وارفع صورة التحويل</p>
                                 </div>
                                 <div className="flex flex-wrap items-center gap-2">
                                     <span className="text-[10px] text-slate-300">الحفلات المتاحة:</span>
@@ -1865,12 +1915,13 @@
 
                                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                             <div>
-                                                <label className="block text-[11px] mb-1 text-slate-300">الاسم الكامل *</label>
+                                                <label className="block text-[11px] mb-1 text-slate-300">الاسم الكامل (10 أحرف على الأقل) *</label>
                                                 <input
                                                     type="text"
+                                                    minLength={MIN_GUEST_NAME_LENGTH}
                                                     value={guestName}
                                                     onChange={(e) => setGuestName(e.target.value)}
-                                                    placeholder="اكتب الاسم الكامل"
+                                                    placeholder="اكتب الاسم الكامل (10 أحرف فأكثر)"
                                                     className="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white text-xs"
                                                     required
                                                 />
@@ -1925,7 +1976,7 @@
                                         <div className="space-y-2 pt-1">
                                             {!isGuestFormComplete && (
                                                 <p className="text-[10px] text-amber-400">
-                                                    يجب اختيار كرسي واحد على الأقل، وإدخال الاسم، ورقم تليفون من 11 رقماً، ورفع صورة التحويل لتفعيل زر الإرسال.
+                                                    يجب اختيار كرسي واحد على الأقل، وإدخال اسم لا يقل عن 10 أحرف، ورقم تليفون من 11 رقماً، ورفع صورة التحويل لتفعيل زر الإرسال.
                                                 </p>
                                             )}
                                             <button
@@ -2048,7 +2099,7 @@
                                                             <p className="text-slate-400 text-[11px]">
                                                                 الحفلة: <span className="text-slate-200">{showItem ? formatShowOptionLabel(showItem) : `#${b.showId}`}</span> | الكراسي: <span className="text-amber-300 font-bold">{(b.seats || []).join(', ')}</span>
                                                             </p>
-                                                            <p className="text-slate-500 text-[10px]">وقت الطلب: {b.createdAt}</p>
+                                                            <p className="text-slate-500 text-[10px]">وقت الطلب: {b.createdAt} | رقم الطلب: <span className="text-emerald-300">{b.id}</span></p>
                                                             {b.receiptData && (
                                                                 <div className="pt-1">
                                                                     <a href={b.receiptData} download={`receipt_${b.id}.jpg`} className="inline-block">
@@ -2184,6 +2235,7 @@
                                                 <p className="font-bold text-emerald-300 text-[11px]">القوائم والصلاحيات المفعلة لهذا الحساب:</p>
                                                 <div className="flex flex-wrap gap-3 text-[11px]">
                                                     <label className="flex items-center gap-1"><input type="checkbox" checked={Boolean(newPerms.seats)} onChange={e=>setNewPerms({...newPerms, seats: e.target.checked})} /> الخريطة</label>
+                                                    <label className="flex items-center gap-1"><input type="checkbox" checked={Boolean(newPerms.editOtherSeats)} onChange={e=>setNewPerms({...newPerms, editOtherSeats: e.target.checked})} /> تعديل/بيع كراسي بائعين آخرين</label>
                                                     <label className="flex items-center gap-1"><input type="checkbox" checked={Boolean(newPerms.pending)} onChange={e=>setNewPerms({...newPerms, pending: e.target.checked})} /> طلبات الحجز المعلقة</label>
                                                     <label className="flex items-center gap-1"><input type="checkbox" checked={Boolean(newPerms.reports)} onChange={e=>setNewPerms({...newPerms, reports: e.target.checked})} /> التقارير</label>
                                                     <label className="flex items-center gap-1"><input type="checkbox" checked={Boolean(newPerms.finances)} onChange={e=>setNewPerms({...newPerms, finances: e.target.checked})} /> المالية</label>
@@ -2211,6 +2263,7 @@
                                                 const p = u.role === 'developer' ? DEV_PERMS : { ...DEFAULT_PERMS, ...(u.permissions || {}) };
                                                 const activeLabels = [
                                                     p.seats && 'الخريطة',
+                                                    p.editOtherSeats && 'تعديل كراسي الآخرين',
                                                     p.pending && 'طلبات الحجز',
                                                     p.reports && 'التقارير',
                                                     p.finances && 'المالية',
@@ -2221,7 +2274,7 @@
                                                         <div>
                                                             <span className="font-bold text-white">{u.name}</span>
                                                             <span className="text-slate-400 mr-2">({u.username}) - [{u.role}]</span>
-                                                            <span className="text-emerald-300/90 mr-2">• القوائم: {activeLabels || 'لا يوجد'}</span>
+                                                            <span className="text-emerald-300/90 mr-2">• الصلاحيات: {activeLabels || 'لا يوجد'}</span>
                                                         </div>
                                                         {u.role !== 'developer' && u.username !== 'developer' ? (
                                                             <div className="flex gap-3">
