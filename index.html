@@ -41,52 +41,445 @@
         const INSTAPAY_LINK = "https://ipn.eg/S/bishoyemadlabib/instapay/9DENKJ";
         const INSTAPAY_HANDLE = "bishoyemadlabib@instapay";
 
-        const DEFAULT_PERMS = { seats: true, pending: false, reports: true, finances: false, users: false, shows: false, editOthersBookings: false };
-        const DEV_PERMS = { seats: true, pending: true, reports: true, finances: true, users: true, shows: true, editOthersBookings: true };
+        const DEFAULT_PERMS = { seats: true, pending: false, reports: true, finances: false, users: false, shows: false };
+        const DEV_PERMS = { seats: true, pending: true, reports: true, finances: true, users: true, shows: true };
 
         const DEFAULT_HALL_LAYOUT = {
                     "rightWing": [
-                                ["247", "248", "249", "250", "251", "252", "253"],
-                                ["254", "255", "256", "257", "258", "259", "260"],
-                                ["261", "262", "263", "264", "265", "266", "267"],
-                                ["268", "269", "270", "271", "272", "273", "274"],
-                                ["275", "276", "277", "278", "279", "280", "281"],
-                                ["282", "283", "284", "285", "286", "287", "288"],
-                                ["290", "291", "292", "293", "294", "289", "295"],
-                                ["296", "297", "298", "299"]
+                                [
+                                            "247",
+                                            "248",
+                                            "249",
+                                            "250",
+                                            "251",
+                                            "252",
+                                            "253"
+                                ],
+                                [
+                                            "254",
+                                            "255",
+                                            "256",
+                                            "257",
+                                            "258",
+                                            "259",
+                                            "260"
+                                ],
+                                [
+                                            "261",
+                                            "262",
+                                            "263",
+                                            "264",
+                                            "265",
+                                            "266",
+                                            "267"
+                                ],
+                                [
+                                            "268",
+                                            "269",
+                                            "270",
+                                            "271",
+                                            "272",
+                                            "273",
+                                            "274"
+                                ],
+                                [
+                                            "275",
+                                            "276",
+                                            "277",
+                                            "278",
+                                            "279",
+                                            "280",
+                                            "281"
+                                ],
+                                [
+                                            "282",
+                                            "283",
+                                            "284",
+                                            "285",
+                                            "286",
+                                            "287",
+                                            "288"
+                                ],
+                                [
+                                            "290",
+                                            "291",
+                                            "292",
+                                            "293",
+                                            "294",
+                                            "289",
+                                            "295"
+                                ],
+                                [
+                                            "296",
+                                            "297",
+                                            "298",
+                                            "299"
+                                ]
                     ],
                     "rightBack": [
-                                ["300"],
-                                ["301", "302", "303"]
+                                [
+                                            "300"
+                                ],
+                                [
+                                            "301",
+                                            "302",
+                                            "303"
+                                ]
                     ],
                     "center": [
-                                ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16"],
-                                ["17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", "33", "34"],
-                                ["35", "36", "37", "38", "39", "40", "41", "42", "43", "44", "45", "46", "47", "48", "49", "50", "51", "52", "53", "54"],
-                                ["55", "56", "57", "58", "59", "60", "61", "62", "63", "64", "65", "66", "67", "68", "69", "70", "71", "72", "73"],
-                                ["74", "75", "76", "77", "78", "79", "80", "81", "82", "83", "84", "85", "86", "87", "88", "89", "90", "91", "92", "93"],
-                                ["94", "95", "96", "97", "98", "99", "100", "101", "102", "103", "104", "105", "106", "107", "108", "109", "110", "111", "112"],
-                                ["113", "114", "115", "116", "117", "118", "119", "120", "121", "122", "123", "124", "125", "126", "127", "128", "129", "130", "131", "132"],
-                                ["133", "134", "135", "136", "137", "138", "139", "140", "141", "142", "143", "144", "145", "146", "147", "148", "149", "150", "151"],
-                                ["152", "153", "154", "155", "156", "157", "158", "159", "160", "161", "162", "163", "164", "165", "166", "167", "168", "169", "170"],
-                                ["171", "172", "173", "174", "175", "176", "177", "178", "179", "180", "181", "182", "183", "184", "185", "186", "187", "188", "189"],
-                                ["190", "191", "192", "193", "194", "195", "196", "197", "198", "199", "200", "201", "202", "203", "204", "205", "206", "207", "208", "209"],
-                                ["210", "211", "212", "213", "214", "215", "216", "217", "218", "219", "220", "221", "222", "223", "224", "225", "226", "227", "228"],
-                                ["229", "230", "231", "232", "233", "234", "235", "236", "237", "238", "239", "240", "241", "242", "243", "244", "245", "246"]
+                                [
+                                            "1",
+                                            "2",
+                                            "3",
+                                            "4",
+                                            "5",
+                                            "6",
+                                            "7",
+                                            "8",
+                                            "9",
+                                            "10",
+                                            "11",
+                                            "12",
+                                            "13",
+                                            "14",
+                                            "15",
+                                            "16"
+                                ],
+                                [
+                                            "17",
+                                            "18",
+                                            "19",
+                                            "20",
+                                            "21",
+                                            "22",
+                                            "23",
+                                            "24",
+                                            "25",
+                                            "26",
+                                            "27",
+                                            "28",
+                                            "29",
+                                            "30",
+                                            "31",
+                                            "32",
+                                            "33",
+                                            "34"
+                                ],
+                                [
+                                            "35",
+                                            "36",
+                                            "37",
+                                            "38",
+                                            "39",
+                                            "40",
+                                            "41",
+                                            "42",
+                                            "43",
+                                            "44",
+                                            "45",
+                                            "46",
+                                            "47",
+                                            "48",
+                                            "49",
+                                            "50",
+                                            "51",
+                                            "52",
+                                            "53",
+                                            "54"
+                                ],
+                                [
+                                            "55",
+                                            "56",
+                                            "57",
+                                            "58",
+                                            "59",
+                                            "60",
+                                            "61",
+                                            "62",
+                                            "63",
+                                            "64",
+                                            "65",
+                                            "66",
+                                            "67",
+                                            "68",
+                                            "69",
+                                            "70",
+                                            "71",
+                                            "72",
+                                            "73"
+                                ],
+                                [
+                                            "74",
+                                            "75",
+                                            "76",
+                                            "77",
+                                            "78",
+                                            "79",
+                                            "80",
+                                            "81",
+                                            "82",
+                                            "83",
+                                            "84",
+                                            "85",
+                                            "86",
+                                            "87",
+                                            "88",
+                                            "89",
+                                            "90",
+                                            "91",
+                                            "92",
+                                            "93"
+                                ],
+                                [
+                                            "94",
+                                            "95",
+                                            "96",
+                                            "97",
+                                            "98",
+                                            "99",
+                                            "100",
+                                            "101",
+                                            "102",
+                                            "103",
+                                            "104",
+                                            "105",
+                                            "106",
+                                            "107",
+                                            "108",
+                                            "109",
+                                            "110",
+                                            "111",
+                                            "112"
+                                ],
+                                [
+                                            "113",
+                                            "114",
+                                            "115",
+                                            "116",
+                                            "117",
+                                            "118",
+                                            "119",
+                                            "120",
+                                            "121",
+                                            "122",
+                                            "123",
+                                            "124",
+                                            "125",
+                                            "126",
+                                            "127",
+                                            "128",
+                                            "129",
+                                            "130",
+                                            "131",
+                                            "132"
+                                ],
+                                [
+                                            "133",
+                                            "134",
+                                            "135",
+                                            "136",
+                                            "137",
+                                            "138",
+                                            "139",
+                                            "140",
+                                            "141",
+                                            "142",
+                                            "143",
+                                            "144",
+                                            "145",
+                                            "146",
+                                            "147",
+                                            "148",
+                                            "149",
+                                            "150",
+                                            "151"
+                                ],
+                                [
+                                            "152",
+                                            "153",
+                                            "154",
+                                            "155",
+                                            "156",
+                                            "157",
+                                            "158",
+                                            "159",
+                                            "160",
+                                            "161",
+                                            "162",
+                                            "163",
+                                            "164",
+                                            "165",
+                                            "166",
+                                            "167",
+                                            "168",
+                                            "169",
+                                            "170"
+                                ],
+                                [
+                                            "171",
+                                            "172",
+                                            "173",
+                                            "174",
+                                            "175",
+                                            "176",
+                                            "177",
+                                            "178",
+                                            "179",
+                                            "180",
+                                            "181",
+                                            "182",
+                                            "183",
+                                            "184",
+                                            "185",
+                                            "186",
+                                            "187",
+                                            "188",
+                                            "189"
+                                ],
+                                [
+                                            "190",
+                                            "191",
+                                            "192",
+                                            "193",
+                                            "194",
+                                            "195",
+                                            "196",
+                                            "197",
+                                            "198",
+                                            "199",
+                                            "200",
+                                            "201",
+                                            "202",
+                                            "203",
+                                            "204",
+                                            "205",
+                                            "206",
+                                            "207",
+                                            "208",
+                                            "209"
+                                ],
+                                [
+                                            "210",
+                                            "211",
+                                            "212",
+                                            "213",
+                                            "214",
+                                            "215",
+                                            "216",
+                                            "217",
+                                            "218",
+                                            "219",
+                                            "220",
+                                            "221",
+                                            "222",
+                                            "223",
+                                            "224",
+                                            "225",
+                                            "226",
+                                            "227",
+                                            "228"
+                                ],
+                                [
+                                            "229",
+                                            "230",
+                                            "231",
+                                            "232",
+                                            "233",
+                                            "234",
+                                            "235",
+                                            "236",
+                                            "237",
+                                            "238",
+                                            "239",
+                                            "240",
+                                            "241",
+                                            "242",
+                                            "243",
+                                            "244",
+                                            "245",
+                                            "246"
+                                ]
                     ],
                     "leftWing": [
-                                ["304", "305", "306", "307", "308", "309", "310"],
-                                ["311", "312", "313", "314", "315", "316", "317"],
-                                ["318", "319", "320", "321", "322", "323", "324"],
-                                ["325", "326", "327", "328", "329", "330", "331"],
-                                ["332", "333", "334", "335", "336", "337", "338"],
-                                ["339", "340", "341", "342", "343", "344", "345"],
-                                ["346", "347", "348", "349", "350", "351", "352"],
-                                ["353", "354", "355", "356"]
+                                [
+                                            "304",
+                                            "305",
+                                            "306",
+                                            "307",
+                                            "308",
+                                            "309",
+                                            "310"
+                                ],
+                                [
+                                            "311",
+                                            "312",
+                                            "313",
+                                            "314",
+                                            "315",
+                                            "316",
+                                            "317"
+                                ],
+                                [
+                                            "318",
+                                            "319",
+                                            "320",
+                                            "321",
+                                            "322",
+                                            "323",
+                                            "324"
+                                ],
+                                [
+                                            "325",
+                                            "326",
+                                            "327",
+                                            "328",
+                                            "329",
+                                            "330",
+                                            "331"
+                                ],
+                                [
+                                            "332",
+                                            "333",
+                                            "334",
+                                            "335",
+                                            "336",
+                                            "337",
+                                            "338"
+                                ],
+                                [
+                                            "339",
+                                            "340",
+                                            "341",
+                                            "342",
+                                            "343",
+                                            "344",
+                                            "345"
+                                ],
+                                [
+                                            "346",
+                                            "347",
+                                            "348",
+                                            "349",
+                                            "350",
+                                            "351",
+                                            "352"
+                                ],
+                                [
+                                            "353",
+                                            "354",
+                                            "355",
+                                            "356"
+                                ]
                     ],
                     "leftBack": [
-                                ["357"],
-                                ["358", "359", "360"]
+                                [
+                                            "357"
+                                ],
+                                [
+                                            "358",
+                                            "359",
+                                            "360"
+                                ]
                     ]
         };
 
@@ -105,6 +498,19 @@
             firebase.initializeApp(firebaseConfig);
         }
         const db = firebase.database();
+
+        function getReceiptIdFromUrl() {
+            const params = new URLSearchParams(window.location.search);
+            const r = params.get('receipt');
+            return r ? String(r).trim() : '';
+        }
+
+        function buildReceiptViewUrl(bookingId) {
+            const url = new URL(window.location.href);
+            url.search = `?receipt=${encodeURIComponent(String(bookingId || ''))}`;
+            url.hash = '';
+            return url.toString();
+        }
 
         function isGuestBookingLink() {
             const params = new URLSearchParams(window.location.search);
@@ -242,6 +648,9 @@
 
         function App() {
             const [currentUser, setCurrentUser] = React.useState(null);
+            const [receiptViewId, setReceiptViewId] = React.useState(() => getReceiptIdFromUrl());
+            const [receiptViewBooking, setReceiptViewBooking] = React.useState(null);
+            const [receiptViewLoading, setReceiptViewLoading] = React.useState(() => Boolean(getReceiptIdFromUrl()));
             const [guestMode, setGuestMode] = React.useState(() => isGuestBookingLink());
             const [activeTab, setActiveTab] = React.useState('seats');
             const [activeShowId, setActiveShowId] = React.useState(1);
@@ -294,11 +703,13 @@
             const [inlineSeatNewNumber, setInlineSeatNewNumber] = React.useState('');
 
             const [paymentConfig, setPaymentConfig] = React.useState({
-                adminWhatsapp: ADMIN_WHATSAPP,
+                bookingWhatsapp: ADMIN_WHATSAPP,
+                confirmWhatsapp: ADMIN_WHATSAPP,
                 instapayLink: INSTAPAY_LINK,
                 instapayHandle: INSTAPAY_HANDLE
             });
-            const [cfgWhatsapp, setCfgWhatsapp] = React.useState(ADMIN_WHATSAPP);
+            const [cfgBookingWhatsapp, setCfgBookingWhatsapp] = React.useState(ADMIN_WHATSAPP);
+            const [cfgConfirmWhatsapp, setCfgConfirmWhatsapp] = React.useState(ADMIN_WHATSAPP);
             const [cfgInstapayLink, setCfgInstapayLink] = React.useState(INSTAPAY_LINK);
             const [cfgInstapayHandle, setCfgInstapayHandle] = React.useState(INSTAPAY_HANDLE);
             const [savingPaymentConfig, setSavingPaymentConfig] = React.useState(false);
@@ -405,18 +816,41 @@
                 db.ref('paymentConfig').on('value', s => {
                     if (s.exists()) {
                         const val = s.val() || {};
+                        const fallbackWa = String(val.adminWhatsapp || ADMIN_WHATSAPP).trim() || ADMIN_WHATSAPP;
                         const nextCfg = {
-                            adminWhatsapp: String(val.adminWhatsapp || ADMIN_WHATSAPP).trim() || ADMIN_WHATSAPP,
+                            bookingWhatsapp: String(val.bookingWhatsapp || fallbackWa).trim() || fallbackWa,
+                            confirmWhatsapp: String(val.confirmWhatsapp || fallbackWa).trim() || fallbackWa,
                             instapayLink: String(val.instapayLink || INSTAPAY_LINK).trim() || INSTAPAY_LINK,
                             instapayHandle: String(val.instapayHandle || INSTAPAY_HANDLE).trim() || INSTAPAY_HANDLE
                         };
                         setPaymentConfig(nextCfg);
-                        setCfgWhatsapp(nextCfg.adminWhatsapp);
+                        setCfgBookingWhatsapp(nextCfg.bookingWhatsapp);
+                        setCfgConfirmWhatsapp(nextCfg.confirmWhatsapp);
                         setCfgInstapayLink(nextCfg.instapayLink);
                         setCfgInstapayHandle(nextCfg.instapayHandle);
                     }
                 });
             }, []);
+
+            React.useEffect(() => {
+                if (!receiptViewId) {
+                    setReceiptViewBooking(null);
+                    setReceiptViewLoading(false);
+                    return;
+                }
+                setReceiptViewLoading(true);
+                const ref = db.ref(`pendingBookings/${receiptViewId}`);
+                const onVal = (snap) => {
+                    if (snap.exists()) {
+                        setReceiptViewBooking(snap.val());
+                    } else {
+                        setReceiptViewBooking(null);
+                    }
+                    setReceiptViewLoading(false);
+                };
+                ref.on('value', onVal);
+                return () => ref.off('value', onVal);
+            }, [receiptViewId]);
 
             React.useEffect(() => {
                 const candidateList = (!currentUser && guestMode) ? guestVisibleShows : shows;
@@ -461,7 +895,7 @@
                 if (!currentUser || !userPerms.seats) return;
                 const currentShowSeats = { ...(seatsData[activeShowId] || seatsData[String(activeShowId)] || {}) };
                 const currentSeat = currentShowSeats[seatCode] || currentShowSeats[String(seatCode)];
-                const canEditOthersBookings = Boolean(userPerms.editOthersBookings);
+                const isAdminOrDev = isDeveloperUser || currentUser.role === 'admin';
 
                 if (currentSeat?.status === 'pending') {
                     alert('هذا المقعد قيد انتظار تأكيد حجز أونلاين؛ راجع تبويب "طلبات الحجز" لتأكيده أو رفضه.');
@@ -476,7 +910,7 @@
                         time: new Date().toLocaleTimeString('ar-EG')
                     };
                 } else if (currentSeat.status === 'booked') {
-                    if (currentSeat.username === currentUser.username || canEditOthersBookings) {
+                    if (currentSeat.username === currentUser.username || isAdminOrDev) {
                         currentShowSeats[seatCode] = {
                             status: 'sold',
                             seller: currentUser.name,
@@ -488,7 +922,7 @@
                         return;
                     }
                 } else if (currentSeat.status === 'sold') {
-                    if (currentSeat.username === currentUser.username || canEditOthersBookings) {
+                    if (currentSeat.username === currentUser.username || isAdminOrDev) {
                         delete currentShowSeats[seatCode];
                         delete currentShowSeats[String(seatCode)];
                     } else {
@@ -537,8 +971,11 @@
                 const showName = showObj ? `${showObj.name}${showObj.date ? ` (${showObj.date})` : ''}` : `حفلة #${booking.showId}`;
                 const price = showObj ? Number(showObj.price || 0) : 0;
                 const total = price * (booking.seats ? booking.seats.length : 0);
-                const receiptLine = booking.hasReceipt
-                    ? `\n🧾 *صورة التحويل:* مرفقة (${booking.receiptName || 'إيصال تحويل'})`
+                const receiptLink = booking.id ? buildReceiptViewUrl(booking.id) : '';
+                const receiptLine = (booking.hasReceipt || booking.receiptData)
+                    ? (receiptLink
+                        ? `\n🧾 *رابط صورة التحويل:* ${receiptLink}`
+                        : `\n🧾 *صورة التحويل:* مرفقة (${booking.receiptName || 'إيصال تحويل'})`)
                     : `\n🧾 *صورة التحويل:* غير مرفقة`;
 
                 return (
@@ -556,18 +993,26 @@
 
             const getWhatsappUrlForBooking = (booking, isConfirmed = false) => {
                 const msg = buildBookingMessage(booking, isConfirmed);
-                const waNumber = normalizePhoneForWa(paymentConfig.adminWhatsapp || ADMIN_WHATSAPP);
+                const targetRaw = isConfirmed
+                    ? (paymentConfig.confirmWhatsapp || paymentConfig.bookingWhatsapp || ADMIN_WHATSAPP)
+                    : (paymentConfig.bookingWhatsapp || ADMIN_WHATSAPP);
+                const waNumber = normalizePhoneForWa(targetRaw);
                 return `https://wa.me/${waNumber}?text=${encodeURIComponent(msg)}`;
             };
 
             const handleSavePaymentConfig = async (e) => {
                 if (e && e.preventDefault) e.preventDefault();
                 if (!isDeveloperUser) return;
-                const cleanWa = String(cfgWhatsapp || '').trim();
+                const cleanBookingWa = String(cfgBookingWhatsapp || '').trim();
+                const cleanConfirmWa = String(cfgConfirmWhatsapp || '').trim();
                 const cleanLink = String(cfgInstapayLink || '').trim();
                 const cleanHandle = String(cfgInstapayHandle || '').trim();
-                if (!cleanWa) {
-                    alert('برجاء إدخال رقم الواتساب.');
+                if (!cleanBookingWa) {
+                    alert('برجاء إدخال رقم واتساب الحجوزات.');
+                    return;
+                }
+                if (!cleanConfirmWa) {
+                    alert('برجاء إدخال رقم واتساب تأكيد الحجوزات.');
                     return;
                 }
                 if (!cleanLink) {
@@ -577,7 +1022,9 @@
                 setSavingPaymentConfig(true);
                 try {
                     const payload = {
-                        adminWhatsapp: cleanWa,
+                        bookingWhatsapp: cleanBookingWa,
+                        confirmWhatsapp: cleanConfirmWa,
+                        adminWhatsapp: cleanBookingWa,
                         instapayLink: cleanLink,
                         instapayHandle: cleanHandle || INSTAPAY_HANDLE,
                         updatedAt: new Date().toLocaleString('ar-EG'),
@@ -585,11 +1032,12 @@
                     };
                     await db.ref('paymentConfig').set(payload);
                     setPaymentConfig({
-                        adminWhatsapp: payload.adminWhatsapp,
+                        bookingWhatsapp: payload.bookingWhatsapp,
+                        confirmWhatsapp: payload.confirmWhatsapp,
                         instapayLink: payload.instapayLink,
                         instapayHandle: payload.instapayHandle
                     });
-                    alert('تم حفظ إعدادات الواتساب و InstaPay بنجاح!');
+                    alert('تم حفظ أرقام الواتساب وإعدادات InstaPay بنجاح!');
                 } catch {
                     alert('حدث خطأ أثناء حفظ الإعدادات.');
                 } finally {
@@ -1041,10 +1489,13 @@
             const getWingSeatOffsetPx = (seatIdx, totalInRow, side) => {
                 const count = Math.max(1, totalInRow);
                 const step = count > 7 ? 2.5 : 3.2;
+                // In RTL: index 0 is rightmost, last index is leftmost
                 if (side === 'right') {
+                    // Rightmost seat (index 0) highest near screen; each step left slopes downward
                     return Math.round(seatIdx * step);
                 }
                 if (side === 'left') {
+                    // Leftmost seat (last index) highest near screen; each step right slopes downward
                     return Math.round((count - 1 - seatIdx) * step);
                 }
                 return 0;
@@ -1280,6 +1731,79 @@
 
             const pendingList = Object.values(pendingBookings || {}).filter(b => b && b.status === 'pending');
             const activeShowSeatsEntries = Object.entries(seatsData[activeShowId] || seatsData[String(activeShowId)] || {});
+
+            if (receiptViewId) {
+                const rShow = receiptViewBooking ? shows.find(s => Number(s.id) === Number(receiptViewBooking.showId)) : null;
+                const rPrice = rShow ? Number(rShow.price || 0) : 0;
+                const rSeats = receiptViewBooking && Array.isArray(receiptViewBooking.seats) ? receiptViewBooking.seats : [];
+                const rTotal = rPrice * rSeats.length;
+
+                return (
+                    <div className="min-h-screen p-3 sm:p-5 bg-slate-950 text-white flex items-center justify-center">
+                        <div className="w-full max-w-lg bg-slate-900 p-4 sm:p-5 rounded-2xl border border-slate-800 space-y-4 text-xs">
+                            <div className="flex justify-between items-center border-b border-slate-800 pb-3">
+                                <div>
+                                    <h1 className="text-base font-bold text-emerald-400">🧾 صورة إيصال التحويل - مسرح راشي</h1>
+                                    <p className="text-[10px] text-slate-400 mt-0.5">رقم الطلب: {receiptViewId}</p>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        const url = new URL(window.location.href);
+                                        url.searchParams.delete('receipt');
+                                        window.history.replaceState({}, '', url.toString());
+                                        setReceiptViewId('');
+                                    }}
+                                    className="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-xl text-[11px] font-bold"
+                                >
+                                    إغلاق
+                                </button>
+                            </div>
+
+                            {receiptViewLoading ? (
+                                <div className="py-10 text-center text-slate-400">جاري تحميل صورة التحويل...</div>
+                            ) : !receiptViewBooking ? (
+                                <div className="py-8 text-center bg-slate-950 rounded-xl border border-slate-800 text-amber-300">
+                                    تعذر العثور على بيانات هذا الطلب أو صورة التحويل.
+                                </div>
+                            ) : (
+                                <>
+                                    <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-1.5 text-[11px]">
+                                        <p><span className="text-slate-400">الاسم:</span> <strong className="text-white">{receiptViewBooking.fullName}</strong></p>
+                                        <p><span className="text-slate-400">رقم التليفون:</span> <strong className="text-emerald-300">{receiptViewBooking.phone}</strong></p>
+                                        <p><span className="text-slate-400">الحفلة:</span> <strong className="text-slate-200">{rShow ? formatShowOptionLabel(rShow) : `#${receiptViewBooking.showId}`}</strong></p>
+                                        <p><span className="text-slate-400">الكراسي:</span> <strong className="text-amber-300">{rSeats.join(', ') || '-'}</strong></p>
+                                        {rTotal > 0 && <p><span className="text-slate-400">الإجمالي:</span> <strong className="text-emerald-400">{rTotal} جنيه</strong></p>}
+                                    </div>
+
+                                    {receiptViewBooking.receiptData ? (
+                                        <div className="space-y-3">
+                                            <div className="bg-slate-950 p-2.5 rounded-2xl border border-slate-800 flex justify-center">
+                                                <img
+                                                    src={receiptViewBooking.receiptData}
+                                                    alt="صورة إيصال التحويل"
+                                                    className="max-h-[420px] w-auto object-contain rounded-xl"
+                                                />
+                                            </div>
+                                            <a
+                                                href={receiptViewBooking.receiptData}
+                                                download={`receipt_${receiptViewBooking.id}.jpg`}
+                                                className="block w-full text-center bg-emerald-600 hover:bg-emerald-500 text-white p-2.5 rounded-xl font-bold text-xs"
+                                            >
+                                                ⬇️ حفظ الصورة على الجهاز
+                                            </a>
+                                        </div>
+                                    ) : (
+                                        <div className="p-4 bg-slate-950 rounded-xl border border-slate-800 text-center text-slate-400">
+                                            لا توجد صورة مرفقة لهذا الطلب.
+                                        </div>
+                                    )}
+                                </>
+                            )}
+                        </div>
+                    </div>
+                );
+            }
 
             if (!currentUser && guestMode) {
                 return (
@@ -1660,7 +2184,6 @@
                                                     <label className="flex items-center gap-1"><input type="checkbox" checked={Boolean(newPerms.reports)} onChange={e=>setNewPerms({...newPerms, reports: e.target.checked})} /> التقارير</label>
                                                     <label className="flex items-center gap-1"><input type="checkbox" checked={Boolean(newPerms.finances)} onChange={e=>setNewPerms({...newPerms, finances: e.target.checked})} /> المالية</label>
                                                     <label className="flex items-center gap-1"><input type="checkbox" checked={Boolean(newPerms.shows)} onChange={e=>setNewPerms({...newPerms, shows: e.target.checked})} /> الحفلات</label>
-                                                    <label className="flex items-center gap-1"><input type="checkbox" checked={Boolean(newPerms.editOthersBookings)} onChange={e=>setNewPerms({...newPerms, editOthersBookings: e.target.checked})} /> تعديل حجوزات ومبيعات الآخرين</label>
                                                 </div>
                                             </div>
 
@@ -1687,15 +2210,14 @@
                                                     p.pending && 'طلبات الحجز',
                                                     p.reports && 'التقارير',
                                                     p.finances && 'المالية',
-                                                    p.shows && 'الحفلات',
-                                                    p.editOthersBookings && 'تعديل حجوزات ومبيعات الآخرين'
+                                                    p.shows && 'الحفلات'
                                                 ].filter(Boolean).join('، ');
                                                 return (
                                                     <div key={u.username} className="bg-slate-950 p-2.5 rounded-xl border border-slate-800 flex flex-wrap justify-between items-center gap-2 text-[11px]">
                                                         <div>
                                                             <span className="font-bold text-white">{u.name}</span>
                                                             <span className="text-slate-400 mr-2">({u.username}) - [{u.role}]</span>
-                                                            <span className="text-emerald-300/90 mr-2">• القوائم والصلاحيات: {activeLabels || 'لا يوجد'}</span>
+                                                            <span className="text-emerald-300/90 mr-2">• القوائم: {activeLabels || 'لا يوجد'}</span>
                                                         </div>
                                                         {u.role !== 'developer' && u.username !== 'developer' ? (
                                                             <div className="flex gap-3">
@@ -2029,18 +2551,30 @@
                                     <div className="space-y-4 text-xs">
                                         <div className="flex flex-wrap justify-between items-center gap-2">
                                             <div>
-                                                <h2 className="text-base font-bold text-cyan-400">💳 إعدادات الواتساب و InstaPay (للمطور فقط)</h2>
-                                                <p className="text-[11px] text-slate-400 mt-0.5">أي تعديل هنا يُحفظ مباشرة في قاعدة البيانات ويُطبق فوراً على صفحة حجز الجمهور ورسائل التأكيد.</p>
+                                                <h2 className="text-base font-bold text-cyan-400">💳 إعدادات أرقام الواتساب و InstaPay (للمطور فقط)</h2>
+                                                <p className="text-[11px] text-slate-400 mt-0.5">أي تعديل هنا يُحفظ مباشرة في قاعدة البيانات ويُطبق فوراً على صفحة حجز الجمهور ورسائل تأكيد الحجوزات.</p>
                                             </div>
                                         </div>
 
                                         <form onSubmit={handleSavePaymentConfig} className="max-w-xl bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
                                             <div>
-                                                <label className="block mb-1 text-slate-300">رقم الواتساب المستقبِل لطلبات الحجز والتأكيد</label>
+                                                <label className="block mb-1 text-emerald-300 font-bold">1. رقم واتساب الحجوزات (يُرسل إليه طلب الحجز الجديد من الجمهور)</label>
                                                 <input
                                                     type="text"
-                                                    value={cfgWhatsapp}
-                                                    onChange={e => setCfgWhatsapp(e.target.value)}
+                                                    value={cfgBookingWhatsapp}
+                                                    onChange={e => setCfgBookingWhatsapp(e.target.value)}
+                                                    placeholder="مثال: 01207969489 أو 201207969489"
+                                                    className="w-full p-2.5 bg-slate-900 border border-slate-800 rounded-lg text-white"
+                                                    required
+                                                />
+                                            </div>
+
+                                            <div>
+                                                <label className="block mb-1 text-amber-300 font-bold">2. رقم واتساب تأكيد الحجوزات (يُرسل إليه بيانات الحجز بعد التأكيد)</label>
+                                                <input
+                                                    type="text"
+                                                    value={cfgConfirmWhatsapp}
+                                                    onChange={e => setCfgConfirmWhatsapp(e.target.value)}
                                                     placeholder="مثال: 01207969489 أو 201207969489"
                                                     className="w-full p-2.5 bg-slate-900 border border-slate-800 rounded-lg text-white"
                                                     required
@@ -2076,12 +2610,13 @@
                                                     disabled={savingPaymentConfig}
                                                     className="bg-cyan-600 hover:bg-cyan-500 disabled:bg-slate-700 text-white px-4 py-2 rounded-lg font-bold"
                                                 >
-                                                    {savingPaymentConfig ? 'جاري الحفظ...' : '💾 حفظ إعدادات الواتساب و InstaPay'}
+                                                    {savingPaymentConfig ? 'جاري الحفظ...' : '💾 حفظ أرقام الواتساب و InstaPay'}
                                                 </button>
                                                 <button
                                                     type="button"
                                                     onClick={() => {
-                                                        setCfgWhatsapp(ADMIN_WHATSAPP);
+                                                        setCfgBookingWhatsapp(ADMIN_WHATSAPP);
+                                                        setCfgConfirmWhatsapp(ADMIN_WHATSAPP);
                                                         setCfgInstapayLink(INSTAPAY_LINK);
                                                         setCfgInstapayHandle(INSTAPAY_HANDLE);
                                                     }}
