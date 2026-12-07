@@ -545,39 +545,77 @@
             return params.get('admin') === '1' || params.get('mode') === 'admin' || hash === '#admin';
         }
 
-        function getTodayIsoDate() {
-            const now = new Date();
-            const y = now.getFullYear();
-            const m = String(now.getMonth() + 1).padStart(2, '0');
-            const d = String(now.getDate()).padStart(2, '0');
+        function formatIsoDateFromOffset(dayOffset = 0) {
+            const dObj = new Date();
+            dObj.setDate(dObj.getDate() + Number(dayOffset || 0));
+            const y = dObj.getFullYear();
+            const m = String(dObj.getMonth() + 1).padStart(2, '0');
+            const d = String(dObj.getDate()).padStart(2, '0');
             return `${y}-${m}-${d}`;
+        }
+
+        function getTodayIsoDate() {
+            return formatIsoDateFromOffset(0);
         }
 
         function getCompactTodayDate() {
             return getTodayIsoDate().replace(/-/g, '');
         }
 
+        function getCurrentHourMinuteFourDigits() {
+            const now = new Date();
+            const hh = String(now.getHours()).padStart(2, '0');
+            const mm = String(now.getMinutes()).padStart(2, '0');
+            return `${hh}${mm}`;
+        }
+
+        function getOrCreateVisitorKey() {
+            const storageKey = 'light_team_visitor_key';
+            try {
+                let existing = window.localStorage.getItem(storageKey);
+                if (!existing) {
+                    const rand = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+                    existing = `v_${rand}`;
+                    window.localStorage.setItem(storageKey, existing);
+                }
+                return existing;
+            } catch {
+                return `v_session_${Date.now()}`;
+            }
+        }
+
+        // الصيغة: Light Team-اليوم-الساعةوالدقيقة-رقم الطلب في اليوم ده
         function generateDailyBookingId(existingPendingMap) {
             const compactDate = getCompactTodayDate();
-            const prefix = `LightTeam-${compactDate}-`;
-            let maxSeq = 0;
+            const hhmmStr = getCurrentHourMinuteFourDigits();
+            const dayPrefix = `Light Team-${compactDate}-`;
+            const legacyDayPrefix = `LightTeam-${compactDate}-`;
+            let maxDailySeq = 0;
 
             const keys = Object.keys(existingPendingMap || {});
             keys.forEach((key) => {
                 const entry = existingPendingMap[key];
                 const candidateIds = [String(key || ''), String(entry?.id || '')];
                 candidateIds.forEach((idStr) => {
-                    if (idStr.startsWith(prefix)) {
-                        const suffix = idStr.slice(prefix.length);
+                    if (idStr.startsWith(dayPrefix)) {
+                        const rest = idStr.slice(dayPrefix.length);
+                        const parts = rest.split('-');
+                        const lastPart = parts[parts.length - 1];
+                        const num = parseInt(lastPart, 10);
+                        if (!Number.isNaN(num) && num > maxDailySeq) {
+                            maxDailySeq = num;
+                        }
+                    } else if (idStr.startsWith(legacyDayPrefix)) {
+                        const suffix = idStr.slice(legacyDayPrefix.length);
                         const num = parseInt(suffix, 10);
-                        if (!Number.isNaN(num) && num > maxSeq) {
-                            maxSeq = num;
+                        if (!Number.isNaN(num) && num > maxDailySeq) {
+                            maxDailySeq = num;
                         }
                     }
                 });
             });
 
-            return `${prefix}${maxSeq + 1}`;
+            return `${dayPrefix}${hhmmStr}-${maxDailySeq + 1}`;
         }
 
         function parseSeatNumericCode(seatCode) {
@@ -768,6 +806,13 @@
 
             const [pendingBookings, setPendingBookings] = React.useState({});
             const [hallLayout, setHallLayout] = React.useState(() => normalizeHallLayout(null));
+            const [visitorStats, setVisitorStats] = React.useState({
+                totalVisits: 0,
+                dailyVisits: {},
+                uniqueVisitors: {},
+                dailyUniqueVisitors: {}
+            });
+            const [selectedVisitorDate, setSelectedVisitorDate] = React.useState(() => getTodayIsoDate());
 
             const [selectedGuestSeats, setSelectedGuestSeats] = React.useState([]);
             const [guestName, setGuestName] = React.useState('');
@@ -854,7 +899,8 @@
                 const link = getPublicBookingUrl();
                 if (navigator.clipboard && navigator.clipboard.writeText) {
                     navigator.clipboard.writeText(link)
-                        .then(() => alert(`تم نسخ رابط حجز الجمهور:\n${link}`))
+                        .then(() => alert(`تم نسخ رابط حجز الجمهور:
+${link}`))
                         .catch(() => prompt('انسخ رابط حجز الجمهور:', link));
                 } else {
                     prompt('انسخ رابط حجز الجمهور:', link);
@@ -862,6 +908,28 @@
             };
 
             React.useEffect(() => {
+                if (!getReceiptIdFromUrl()) {
+                    const today = getTodayIsoDate();
+                    const visitorKey = getOrCreateVisitorKey();
+
+                    db.ref('siteVisitors/totalVisits').transaction((curr) => (Number(curr) || 0) + 1);
+                    db.ref(`siteVisitors/dailyVisits/${today}`).transaction((curr) => (Number(curr) || 0) + 1);
+                    db.ref(`siteVisitors/uniqueVisitors/${visitorKey}`).set(true);
+                    db.ref(`siteVisitors/dailyUniqueVisitors/${today}/${visitorKey}`).set(true);
+                }
+
+                db.ref('siteVisitors').on('value', s => {
+                    if (s.exists()) {
+                        const val = s.val() || {};
+                        setVisitorStats({
+                            totalVisits: Number(val.totalVisits) || 0,
+                            dailyVisits: val.dailyVisits && typeof val.dailyVisits === 'object' ? val.dailyVisits : {},
+                            uniqueVisitors: val.uniqueVisitors && typeof val.uniqueVisitors === 'object' ? val.uniqueVisitors : {},
+                            dailyUniqueVisitors: val.dailyUniqueVisitors && typeof val.dailyUniqueVisitors === 'object' ? val.dailyUniqueVisitors : {}
+                        });
+                    }
+                });
+
                 db.ref('shows').on('value', s => {
                     if (s.exists()) {
                         const raw = s.val();
@@ -1092,9 +1160,12 @@
                 const receiptLink = booking.id ? buildReceiptViewUrl(booking.id) : '';
                 const receiptLine = (booking.hasReceipt || booking.receiptData)
                     ? (receiptLink
-                        ? `\n🧾 *رابط صورة التحويل:* ${receiptLink}`
-                        : `\n🧾 *صورة التحويل:* مرفقة (${booking.receiptName || 'إيصال تحويل'})`)
-                    : `\n🧾 *صورة التحويل:* غير مرفقة`;
+                        ? `
+🧾 *رابط صورة التحويل:* ${receiptLink}`
+                        : `
+🧾 *صورة التحويل:* مرفقة (${booking.receiptName || 'إيصال تحويل'})`)
+                    : `
+🧾 *صورة التحويل:* غير مرفقة`;
 
                 return (
 `🎭 *${isConfirmed ? 'تأكيد حجز' : 'بيانات حجز'} - Light Team*
@@ -1103,7 +1174,8 @@
 📱 *رقم التليفون:* ${booking.phone}
 🎪 *الحفلة:* ${showName}
 💺 *الكراسي:* ${(booking.seats || []).join(', ')}
-🎟️ *عدد التذاكر:* ${(booking.seats || []).length}${total > 0 ? `\n💰 *الإجمالي:* ${formatMoneyAmount(total)} جنيه` : ''}${receiptLine}
+🎟️ *عدد التذاكر:* ${(booking.seats || []).length}${total > 0 ? `
+💰 *الإجمالي:* ${formatMoneyAmount(total)} جنيه` : ''}${receiptLine}
 🆔 *رقم الطلب:* ${booking.id}
 📌 *الحالة:* ${isConfirmed ? 'تم تأكيد الحجز' : 'بانتظار التأكيد'}`
                 );
@@ -1911,6 +1983,13 @@
             const pendingList = Object.values(pendingBookings || {}).filter(b => b && b.status === 'pending');
             const activeShowSeatsEntries = Object.entries(seatsData[activeShowId] || seatsData[String(activeShowId)] || {});
 
+            const todayKey = getTodayIsoDate();
+            const chosenVisitorDate = selectedVisitorDate || todayKey;
+            const totalVisitsAllTime = Number(visitorStats.totalVisits) || 0;
+            const totalVisitsChosenDate = Number(visitorStats.dailyVisits?.[chosenVisitorDate]) || 0;
+            const uniqueVisitorsAllTime = Object.keys(visitorStats.uniqueVisitors || {}).length;
+            const uniqueVisitorsChosenDate = Object.keys(visitorStats.dailyUniqueVisitors?.[chosenVisitorDate] || {}).length;
+
             const guestTotalAmount = selectedGuestSeats.reduce(
                 (sum, seatCode) => sum + getSeatFinalPrice(seatCode, currentShowPrice, currentShowDiscounts),
                 0
@@ -2234,6 +2313,7 @@
                                 )}
                                 {userPerms.reports && <button onClick={() => setActiveTab('reports')} className={`px-2.5 py-1.5 rounded-xl font-bold ${activeTab === 'reports' ? 'bg-emerald-600 text-white' : 'text-slate-400'}`}>📊 التقارير</button>}
                                 {userPerms.finances && <button onClick={() => setActiveTab('finances')} className={`px-2.5 py-1.5 rounded-xl font-bold ${activeTab === 'finances' ? 'bg-emerald-600 text-white' : 'text-slate-400'}`}>💰 المالية</button>}
+                                {isDeveloperUser && <button onClick={() => setActiveTab('visitors')} className={`px-2.5 py-1.5 rounded-xl font-bold ${activeTab === 'visitors' ? 'bg-violet-600 text-white' : 'text-violet-300'}`}>📈 الزوار</button>}
                                 {isDeveloperUser && <button onClick={() => setActiveTab('users')} className={`px-2.5 py-1.5 rounded-xl font-bold ${activeTab === 'users' ? 'bg-emerald-600 text-white' : 'text-slate-400'}`}>👥 إدارة المستخدمين</button>}
                                 {userPerms.shows && <button onClick={() => setActiveTab('shows')} className={`px-2.5 py-1.5 rounded-xl font-bold ${activeTab === 'shows' ? 'bg-emerald-600 text-white' : 'text-slate-400'}`}>🎭 الحفلات</button>}
                                 {isDeveloperUser && <button onClick={() => setActiveTab('layout')} className={`px-2.5 py-1.5 rounded-xl font-bold ${activeTab === 'layout' ? 'bg-indigo-600 text-white' : 'text-indigo-300'}`}>🪑 تعديل الكراسي</button>}
@@ -2243,6 +2323,74 @@
 
                             <div className="bg-slate-900 p-3 rounded-2xl border border-slate-800">
                                 {activeTab === 'seats' && userPerms.seats && renderHallMap(false)}
+
+                                {activeTab === 'visitors' && isDeveloperUser && (
+                                    <div className="space-y-4 text-xs">
+                                        <div className="bg-slate-950 p-3.5 rounded-xl border border-slate-800 flex flex-wrap justify-between items-center gap-3">
+                                            <div>
+                                                <h2 className="text-base font-bold text-violet-400">📈 إحصائيات زوار الموقع (للمطور فقط)</h2>
+                                                <p className="text-[11px] text-slate-400 mt-0.5">اختر أي يوم من التقويم لعرض زيارات ذلك اليوم والزوار بدون تكرار.</p>
+                                            </div>
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <label htmlFor="visitorDatePicker" className="text-[11px] text-slate-300 font-bold">📅 اختر التاريخ:</label>
+                                                <input
+                                                    id="visitorDatePicker"
+                                                    type="date"
+                                                    value={chosenVisitorDate}
+                                                    onChange={(e) => setSelectedVisitorDate(e.target.value || todayKey)}
+                                                    className="bg-slate-900 border border-violet-500/40 px-2.5 py-1.5 rounded-lg text-white text-xs"
+                                                />
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setSelectedVisitorDate(todayKey)}
+                                                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold ${chosenVisitorDate === todayKey ? 'bg-violet-600 text-white' : 'bg-slate-900 text-slate-300 border border-slate-800'}`}
+                                                >
+                                                    اليوم
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setSelectedVisitorDate(formatIsoDateFromOffset(-1))}
+                                                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold ${chosenVisitorDate === formatIsoDateFromOffset(-1) ? 'bg-violet-600 text-white' : 'bg-slate-900 text-slate-300 border border-slate-800'}`}
+                                                >
+                                                    أمس
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setSelectedVisitorDate(formatIsoDateFromOffset(-2))}
+                                                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold ${chosenVisitorDate === formatIsoDateFromOffset(-2) ? 'bg-violet-600 text-white' : 'bg-slate-900 text-slate-300 border border-slate-800'}`}
+                                                >
+                                                    أول أمس
+                                                </button>
+                                            </div>
+                                        </div>
+
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                                            <div className="bg-slate-950 border border-violet-500/30 p-4 rounded-xl space-y-1">
+                                                <p className="text-[11px] text-slate-400">إجمالي الزيارات منذ الإنشاء</p>
+                                                <p className="text-2xl font-bold text-violet-300">{totalVisitsAllTime}</p>
+                                                <p className="text-[10px] text-slate-500">شامل تكرار الزيارة لنفس الشخص</p>
+                                            </div>
+
+                                            <div className="bg-slate-950 border border-emerald-500/30 p-4 rounded-xl space-y-1">
+                                                <p className="text-[11px] text-slate-400">زيارات يوم ({chosenVisitorDate})</p>
+                                                <p className="text-2xl font-bold text-emerald-300">{totalVisitsChosenDate}</p>
+                                                <p className="text-[10px] text-slate-500">إجمالي مرات الدخول في اليوم المختار</p>
+                                            </div>
+
+                                            <div className="bg-slate-950 border border-sky-500/30 p-4 rounded-xl space-y-1">
+                                                <p className="text-[11px] text-slate-400">الزوار (بدون تكرار) منذ الإنشاء</p>
+                                                <p className="text-2xl font-bold text-sky-300">{uniqueVisitorsAllTime}</p>
+                                                <p className="text-[10px] text-slate-500">كل زائر يُحسب مرة واحدة فقط منذ البداية</p>
+                                            </div>
+
+                                            <div className="bg-slate-950 border border-amber-500/30 p-4 rounded-xl space-y-1">
+                                                <p className="text-[11px] text-slate-400">زوار يوم ({chosenVisitorDate}) بدون تكرار</p>
+                                                <p className="text-2xl font-bold text-amber-300">{uniqueVisitorsChosenDate}</p>
+                                                <p className="text-[10px] text-slate-500">كل زائر يُحسب مرة واحدة فقط في اليوم المختار</p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
 
                                 {activeTab === 'pending' && userPerms.pending && (
                                     <div className="space-y-3 text-xs">
@@ -2997,4 +3145,4 @@
   }
 </script>
 </body>
-</html>
+    </html>
