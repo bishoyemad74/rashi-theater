@@ -658,6 +658,30 @@
             return Math.max(0, price * (1 - pct / 100));
         }
 
+        function formatDateTimeFull(rawVal) {
+            if (!rawVal) return '';
+            const str = String(rawVal).trim();
+            if (!str) return '';
+            // If it already contains date and time components, return clean string
+            const hasSlashOrDashDate = /\d{1,4}[\/-]\d{1,2}[\/-]\d{1,4}/.test(str);
+            const hasTime = /\d{1,2}:\d{2}/.test(str);
+            if (hasSlashOrDashDate && hasTime) return str;
+
+            // Try parsing Date object if valid
+            const parsed = new Date(str);
+            if (!Number.isNaN(parsed.getTime())) {
+                return parsed.toLocaleString('ar-EG', {
+                    year: 'numeric',
+                    month: '2-digit',
+                    day: '2-digit',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    second: '2-digit'
+                });
+            }
+            return str;
+        }
+
         function formatMoneyAmount(val) {
             const num = Number(val || 0);
             return Number.isInteger(num) ? `${num}` : num.toFixed(2);
@@ -3568,11 +3592,35 @@ ${link}`))
 
                         const holderName = linked?.fullName || info?.guestName || info?.seller || 'غير مسجل';
                         const holderPhone = linked?.phone || info?.phone || '';
+                        const fallbackFullStamp = (info?.bookedAt || info?.soldAt || info?.requestedAt || linked?.approvedAt || linked?.createdAt || '');
+                        const resolveDateTimeDisplay = (primaryVal, fallbackTimeVal) => {
+                            const primaryStr = String(primaryVal || '').trim();
+                            const fallbackTimeStr = String(fallbackTimeVal || '').trim();
+                            if (primaryStr) {
+                                const hasDate = /\d{1,4}[\/-]\d{1,2}[\/-]\d{1,4}|\d{1,2}\s+(يناير|فبراير|مارس|أبريل|مايو|يونيو|يوليو|أغسطس|سبتمبر|أكتوبر|نوفمبر|ديسمبر)/.test(primaryStr);
+                                const hasTime = /\d{1,2}:\d{2}/.test(primaryStr);
+                                if (hasDate && hasTime) return primaryStr;
+                                if (hasTime && !hasDate && fallbackFullStamp) {
+                                    const datePart = fallbackFullStamp.split(/،|,|\s+-\s+/)[0]?.trim();
+                                    if (datePart && datePart !== primaryStr) return `${datePart} — ${primaryStr}`;
+                                }
+                                if (hasDate && !hasTime && fallbackTimeStr) {
+                                    return `${primaryStr} — ${fallbackTimeStr}`;
+                                }
+                                return formatDateTimeFull(primaryStr);
+                            }
+                            if (fallbackTimeStr && fallbackFullStamp) {
+                                const datePart = fallbackFullStamp.split(/،|,|\s+-\s+/)[0]?.trim();
+                                if (datePart) return `${datePart} — ${fallbackTimeStr}`;
+                            }
+                            return formatDateTimeFull(fallbackTimeStr || fallbackFullStamp);
+                        };
+
                         const bookedByDisplay = info?.bookedBy || linked?.approvedBy || (!isOnlineBooking ? info?.seller : '') || 'غير مسجل';
-                        const bookedAtDisplay = info?.bookedAt || linked?.approvedAt || (!isOnlineBooking ? info?.time : '') || '';
+                        const bookedAtDisplay = resolveDateTimeDisplay(info?.bookedAt || linked?.approvedAt, !isOnlineBooking ? info?.time : '');
                         const soldByDisplay = info?.soldBy || (info?.status === 'sold' ? info?.seller : '');
-                        const soldAtDisplay = info?.soldAt || (info?.status === 'sold' ? info?.time : '');
-                        const requestedAtDisplay = info?.requestedAt || linked?.createdAt || '';
+                        const soldAtDisplay = resolveDateTimeDisplay(info?.soldAt, info?.status === 'sold' ? info?.time : '');
+                        const requestedAtDisplay = resolveDateTimeDisplay(info?.requestedAt || linked?.createdAt, info?.time);
 
                         return (
                             <div
@@ -3678,4 +3726,4 @@ ${link}`))
   }
 </script>
 </body>
-</html>
+    </html>
