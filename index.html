@@ -853,15 +853,23 @@
 
             const [paymentConfig, setPaymentConfig] = React.useState({
                 bookingWhatsapp: ADMIN_WHATSAPP,
+                bookingWhatsapps: [ADMIN_WHATSAPP],
                 confirmWhatsapp: ADMIN_WHATSAPP,
                 instapayLink: INSTAPAY_LINK,
                 instapayHandle: INSTAPAY_HANDLE
             });
-            const [cfgBookingWhatsapp, setCfgBookingWhatsapp] = React.useState(ADMIN_WHATSAPP);
+            const [cfgBookingWhatsapps, setCfgBookingWhatsapps] = React.useState([ADMIN_WHATSAPP]);
+            const [newBookingWaInput, setNewBookingWaInput] = React.useState('');
             const [cfgConfirmWhatsapp, setCfgConfirmWhatsapp] = React.useState(ADMIN_WHATSAPP);
             const [cfgInstapayLink, setCfgInstapayLink] = React.useState(INSTAPAY_LINK);
             const [cfgInstapayHandle, setCfgInstapayHandle] = React.useState(INSTAPAY_HANDLE);
             const [savingPaymentConfig, setSavingPaymentConfig] = React.useState(false);
+
+            const [seatDetailPopup, setSeatDetailPopup] = React.useState(null);
+            const [selectedReviewerKey, setSelectedReviewerKey] = React.useState('');
+            const [reviewerFilterStatus, setReviewerFilterStatus] = React.useState('all');
+            const longPressTimerRef = React.useRef(null);
+            const longPressTriggeredRef = React.useRef(false);
 
             const guestVisibleShows = React.useMemo(
                 () => shows.filter(isShowUpcomingOrToday),
@@ -993,15 +1001,23 @@ ${link}`))
                 db.ref('paymentConfig').on('value', s => {
                     if (s.exists()) {
                         const val = s.val() || {};
-                        const fallbackWa = String(val.adminWhatsapp || ADMIN_WHATSAPP).trim() || ADMIN_WHATSAPP;
+                        const fallbackWa = String(val.bookingWhatsapp || val.adminWhatsapp || ADMIN_WHATSAPP).trim() || ADMIN_WHATSAPP;
+                        const rawList = Array.isArray(val.bookingWhatsapps)
+                            ? val.bookingWhatsapps
+                            : (val.bookingWhatsapps && typeof val.bookingWhatsapps === 'object' ? Object.values(val.bookingWhatsapps) : []);
+                        const cleanedList = rawList
+                            .map(n => String(n || '').trim())
+                            .filter(Boolean);
+                        const finalBookingList = cleanedList.length > 0 ? cleanedList : [fallbackWa];
                         const nextCfg = {
-                            bookingWhatsapp: String(val.bookingWhatsapp || fallbackWa).trim() || fallbackWa,
+                            bookingWhatsapp: finalBookingList[0],
+                            bookingWhatsapps: finalBookingList,
                             confirmWhatsapp: String(val.confirmWhatsapp || fallbackWa).trim() || fallbackWa,
                             instapayLink: String(val.instapayLink || INSTAPAY_LINK).trim() || INSTAPAY_LINK,
                             instapayHandle: String(val.instapayHandle || INSTAPAY_HANDLE).trim() || INSTAPAY_HANDLE
                         };
                         setPaymentConfig(nextCfg);
-                        setCfgBookingWhatsapp(nextCfg.bookingWhatsapp);
+                        setCfgBookingWhatsapps(finalBookingList);
                         setCfgConfirmWhatsapp(nextCfg.confirmWhatsapp);
                         setCfgInstapayLink(nextCfg.instapayLink);
                         setCfgInstapayHandle(nextCfg.instapayHandle);
@@ -1068,6 +1084,7 @@ ${link}`))
             };
 
             const isDeveloperUser = Boolean(currentUser && (currentUser.role === 'developer' || String(currentUser.username || '').toLowerCase() === 'developer'));
+            const isAdminOrDeveloper = Boolean(currentUser && (isDeveloperUser || currentUser.role === 'admin'));
             const userPerms = isDeveloperUser ? DEV_PERMS : { ...DEFAULT_PERMS, ...(currentUser?.permissions || {}) };
             const canManageDiscounts = Boolean(isDeveloperUser || userPerms.discounts);
 
@@ -1082,20 +1099,32 @@ ${link}`))
                     return;
                 }
 
+                const nowTimeStr = new Date().toLocaleTimeString('ar-EG');
+                const nowFullStr = new Date().toLocaleString('ar-EG');
+
                 if (!currentSeat) {
                     currentShowSeats[seatCode] = {
                         status: 'booked',
+                        source: 'internal',
                         seller: currentUser.name,
                         username: currentUser.username,
-                        time: new Date().toLocaleTimeString('ar-EG')
+                        bookedBy: currentUser.name,
+                        bookedByUsername: currentUser.username,
+                        bookedAt: nowFullStr,
+                        time: nowTimeStr
                     };
                 } else if (currentSeat.status === 'booked') {
                     if (currentSeat.username === currentUser.username || canModifyOtherSeat) {
                         currentShowSeats[seatCode] = {
+                            ...currentSeat,
                             status: 'sold',
+                            source: currentSeat.source || (currentSeat.bookingId ? 'online' : 'internal'),
                             seller: currentUser.name,
                             username: currentUser.username,
-                            time: new Date().toLocaleTimeString('ar-EG')
+                            soldBy: currentUser.name,
+                            soldByUsername: currentUser.username,
+                            soldAt: nowFullStr,
+                            time: nowTimeStr
                         };
                     } else {
                         alert('عفواً، هذا المقعد محجوز بواسطة بائع آخر ولا تملك صلاحية تعديله!');
@@ -1181,28 +1210,53 @@ ${link}`))
                 );
             };
 
-            const getWhatsappUrlForBooking = (booking, isConfirmed = false) => {
+            const getWhatsappUrlForBooking = (booking, isConfirmed = false, customTargetNumber = null) => {
                 const msg = buildBookingMessage(booking, isConfirmed);
-                const targetRaw = isConfirmed
-                    ? (paymentConfig.confirmWhatsapp || paymentConfig.bookingWhatsapp || ADMIN_WHATSAPP)
-                    : (paymentConfig.bookingWhatsapp || ADMIN_WHATSAPP);
+                const targetRaw = customTargetNumber
+                    ? customTargetNumber
+                    : isConfirmed
+                        ? (booking.phone || paymentConfig.confirmWhatsapp || paymentConfig.bookingWhatsapp || ADMIN_WHATSAPP)
+                        : ((paymentConfig.bookingWhatsapps && paymentConfig.bookingWhatsapps[0]) || paymentConfig.bookingWhatsapp || ADMIN_WHATSAPP);
                 const waNumber = normalizePhoneForWa(targetRaw);
                 return `https://wa.me/${waNumber}?text=${encodeURIComponent(msg)}`;
+            };
+
+            const handleAddBookingWaNumber = () => {
+                const cleanNum = String(newBookingWaInput || '').trim();
+                if (!cleanNum) {
+                    alert('أدخل رقم الواتساب أولاً.');
+                    return;
+                }
+                const digitsOnly = extractElevenDigitsPhone(cleanNum);
+                if (digitsOnly.length < 10) {
+                    alert('برجاء إدخال رقم واتساب صحيح.');
+                    return;
+                }
+                if (cfgBookingWhatsapps.some(n => normalizePhoneForWa(n) === normalizePhoneForWa(cleanNum))) {
+                    alert('هذا الرقم مضاف بالفعل في القائمة.');
+                    return;
+                }
+                setCfgBookingWhatsapps(prev => [...prev, cleanNum]);
+                setNewBookingWaInput('');
+            };
+
+            const handleRemoveBookingWaNumber = (idxToRemove) => {
+                if (cfgBookingWhatsapps.length <= 1) {
+                    alert('يجب الإبقاء على رقم واحد على الأقل لاستقبال الحجوزات.');
+                    return;
+                }
+                setCfgBookingWhatsapps(prev => prev.filter((_, idx) => idx !== idxToRemove));
             };
 
             const handleSavePaymentConfig = async (e) => {
                 if (e && e.preventDefault) e.preventDefault();
                 if (!isDeveloperUser) return;
-                const cleanBookingWa = String(cfgBookingWhatsapp || '').trim();
+                const cleanList = (cfgBookingWhatsapps || []).map(n => String(n || '').trim()).filter(Boolean);
                 const cleanConfirmWa = String(cfgConfirmWhatsapp || '').trim();
                 const cleanLink = String(cfgInstapayLink || '').trim();
                 const cleanHandle = String(cfgInstapayHandle || '').trim();
-                if (!cleanBookingWa) {
-                    alert('برجاء إدخال رقم واتساب الحجوزات.');
-                    return;
-                }
-                if (!cleanConfirmWa) {
-                    alert('برجاء إدخال رقم واتساب تأكيد الحجوزات.');
+                if (cleanList.length === 0) {
+                    alert('برجاء إضافة رقم واتساب واحد على الأقل لاستقبال الحجوزات.');
                     return;
                 }
                 if (!cleanLink) {
@@ -1211,10 +1265,12 @@ ${link}`))
                 }
                 setSavingPaymentConfig(true);
                 try {
+                    const primaryBookingWa = cleanList[0];
                     const payload = {
-                        bookingWhatsapp: cleanBookingWa,
-                        confirmWhatsapp: cleanConfirmWa,
-                        adminWhatsapp: cleanBookingWa,
+                        bookingWhatsapp: primaryBookingWa,
+                        bookingWhatsapps: cleanList,
+                        confirmWhatsapp: cleanConfirmWa || primaryBookingWa,
+                        adminWhatsapp: primaryBookingWa,
                         instapayLink: cleanLink,
                         instapayHandle: cleanHandle || INSTAPAY_HANDLE,
                         updatedAt: new Date().toLocaleString('ar-EG'),
@@ -1223,6 +1279,7 @@ ${link}`))
                     await db.ref('paymentConfig').set(payload);
                     setPaymentConfig({
                         bookingWhatsapp: payload.bookingWhatsapp,
+                        bookingWhatsapps: payload.bookingWhatsapps,
                         confirmWhatsapp: payload.confirmWhatsapp,
                         instapayLink: payload.instapayLink,
                         instapayHandle: payload.instapayHandle
@@ -1342,14 +1399,19 @@ ${link}`))
                     const waUrl = getWhatsappUrlForBooking(bookingRecord, false);
 
                     const updatedShowSeats = { ...latestSeats };
+                    const createdFullTime = new Date().toLocaleString('ar-EG');
+                    const createdShortTime = new Date().toLocaleTimeString('ar-EG');
                     selectedGuestSeats.forEach(seatCode => {
                         updatedShowSeats[seatCode] = {
                             status: 'pending',
+                            source: 'online',
                             seller: `قيد التأكيد: ${cleanName}`,
+                            guestName: cleanName,
                             username: `guest_${bookingId}`,
                             bookingId,
                             phone: cleanPhone,
-                            time: new Date().toLocaleTimeString('ar-EG')
+                            requestedAt: createdFullTime,
+                            time: createdShortTime
                         };
                     });
 
@@ -1374,25 +1436,39 @@ ${link}`))
                 if (!booking || booking.status !== 'pending') return;
                 const showKey = booking.showId;
                 const currentShowSeats = { ...(seatsData[showKey] || seatsData[String(showKey)] || {}) };
+                const approvedFullTime = new Date().toLocaleString('ar-EG');
+                const approvedShortTime = new Date().toLocaleTimeString('ar-EG');
+                const reviewerName = currentUser?.name || 'الإدارة';
+                const reviewerUsername = currentUser?.username || 'admin';
+
                 (booking.seats || []).forEach(seatCode => {
                     currentShowSeats[seatCode] = {
                         status: 'booked',
+                        source: 'online',
                         seller: `${booking.fullName} (${booking.phone})`,
-                        username: currentUser?.username || 'admin',
-                        time: new Date().toLocaleTimeString('ar-EG')
+                        guestName: booking.fullName,
+                        phone: booking.phone,
+                        bookingId: booking.id,
+                        requestedAt: booking.createdAt || '',
+                        bookedBy: reviewerName,
+                        bookedByUsername: reviewerUsername,
+                        bookedAt: approvedFullTime,
+                        username: reviewerUsername,
+                        time: approvedShortTime
                     };
                 });
 
-                const waUrl = getWhatsappUrlForBooking(booking, true);
+                const waCustomerUrl = getWhatsappUrlForBooking(booking, true, booking.phone);
 
                 await db.ref(`seatsData/${showKey}`).set(currentShowSeats);
                 await db.ref(`pendingBookings/${booking.id}`).update({
                     status: 'approved',
-                    approvedBy: currentUser?.name || 'الإدارة',
-                    approvedAt: new Date().toLocaleString('ar-EG')
+                    approvedBy: reviewerName,
+                    approvedByUsername: reviewerUsername,
+                    approvedAt: approvedFullTime
                 });
 
-                window.location.href = waUrl;
+                window.location.href = waCustomerUrl;
             };
 
             const rejectPendingBooking = async (booking) => {
@@ -1407,6 +1483,7 @@ ${link}`))
                 await db.ref(`pendingBookings/${booking.id}`).update({
                     status: 'rejected',
                     rejectedBy: currentUser?.name || 'الإدارة',
+                    rejectedByUsername: currentUser?.username || 'admin',
                     rejectedAt: new Date().toLocaleString('ar-EG')
                 });
             };
@@ -1727,13 +1804,68 @@ ${link}`))
                         ? `كرسي ${seatCode} - قيد التأكيد`
                         : `كرسي ${seatCode} - غير متاح`;
 
+                const openSeatInfoModal = () => {
+                    if (isGuest || !isAdminOrDeveloper) return;
+                    const linkedBooking = seatInfo?.bookingId
+                        ? (pendingBookings?.[seatInfo.bookingId] || Object.values(pendingBookings || {}).find(b => b && String(b.id) === String(seatInfo.bookingId)))
+                        : null;
+                    setSeatDetailPopup({
+                        seatCode,
+                        seatInfo: seatInfo || null,
+                        linkedBooking: linkedBooking || null,
+                        discountPct
+                    });
+                };
+
+                const startSeatLongPress = () => {
+                    if (isGuest || !isAdminOrDeveloper) return;
+                    longPressTriggeredRef.current = false;
+                    if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+                    longPressTimerRef.current = setTimeout(() => {
+                        longPressTriggeredRef.current = true;
+                        openSeatInfoModal();
+                    }, 480);
+                };
+
+                const cancelSeatLongPress = () => {
+                    if (longPressTimerRef.current) {
+                        clearTimeout(longPressTimerRef.current);
+                        longPressTimerRef.current = null;
+                    }
+                };
+
+                const handleSeatButtonClick = () => {
+                    if (longPressTriggeredRef.current) {
+                        longPressTriggeredRef.current = false;
+                        return;
+                    }
+                    if (isGuest) {
+                        handleGuestSeatToggle(seatCode);
+                    } else {
+                        handleSeatClick(seatCode);
+                    }
+                };
+
                 return (
                     <button
                         type="button"
                         key={seatCode}
-                        onClick={() => isGuest ? handleGuestSeatToggle(seatCode) : handleSeatClick(seatCode)}
-                        className={`seat-btn ${statusClass}`}
-                        title={isGuest ? guestTitle : `كرسي ${seatCode} - ${statusLabel}${discountNote}`}
+                        onClick={handleSeatButtonClick}
+                        onMouseDown={startSeatLongPress}
+                        onMouseUp={cancelSeatLongPress}
+                        onMouseLeave={cancelSeatLongPress}
+                        onTouchStart={startSeatLongPress}
+                        onTouchEnd={cancelSeatLongPress}
+                        onTouchMove={cancelSeatLongPress}
+                        onContextMenu={(e) => {
+                            if (!isGuest && isAdminOrDeveloper) {
+                                e.preventDefault();
+                                cancelSeatLongPress();
+                                openSeatInfoModal();
+                            }
+                        }}
+                        className={`seat-btn select-none ${statusClass}`}
+                        title={isGuest ? guestTitle : `كرسي ${seatCode} - ${statusLabel}${discountNote}${isAdminOrDeveloper ? ' (اضغط مطولاً للتفاصيل)' : ''}`}
                     >
                         {seatCode}
                     </button>
@@ -1912,7 +2044,12 @@ ${link}`))
                                 </p>
                             )}
                         </div>
-                        <div className="flex flex-wrap gap-2 text-[10px]">
+                        <div className="flex flex-wrap items-center gap-2 text-[10px]">
+                            {!isGuest && isAdminOrDeveloper && (
+                                <span className="text-sky-300 bg-sky-950/50 border border-sky-500/30 px-2 py-0.5 rounded-lg">
+                                    💡 ضغطة مطولة على أي كرسي لعرض تفاصيله
+                                </span>
+                            )}
                             <div className="flex items-center gap-1"><span className="w-2.5 h-2.5 bg-slate-800 border rounded-full"></span> متاح</div>
                             {isGuest && <div className="flex items-center gap-1"><span className="w-2.5 h-2.5 bg-sky-600 rounded-full"></span> مختارك</div>}
                             <div className="flex items-center gap-1"><span className="w-2.5 h-2.5 bg-amber-600 rounded-full"></span> قيد التأكيد</div>
@@ -2222,8 +2359,25 @@ ${link}`))
                                             </button>
 
                                             {lastSubmittedBooking && (
-                                                <div className="bg-emerald-950/50 border border-emerald-600/50 p-3 rounded-xl text-[11px] text-emerald-200">
-                                                    ✅ تم تسجيل الطلب رقم ({lastSubmittedBooking.id}) — الاسم: {lastSubmittedBooking.fullName} | الهاتف: {lastSubmittedBooking.phone} | الكراسي: {(lastSubmittedBooking.seats || []).join(', ')}
+                                                <div className="bg-emerald-950/50 border border-emerald-600/50 p-3 rounded-xl text-[11px] text-emerald-200 space-y-2">
+                                                    <p>
+                                                        ✅ تم تسجيل الطلب رقم ({lastSubmittedBooking.id}) — الاسم: {lastSubmittedBooking.fullName} | الهاتف: {lastSubmittedBooking.phone} | الكراسي: {(lastSubmittedBooking.seats || []).join(', ')}
+                                                    </p>
+                                                    {(paymentConfig.bookingWhatsapps || []).length > 0 && (
+                                                        <div className="flex flex-wrap gap-2 pt-1">
+                                                            {(paymentConfig.bookingWhatsapps || []).map((waNum, idx) => (
+                                                                <a
+                                                                    key={`${waNum}-${idx}`}
+                                                                    href={getWhatsappUrlForBooking(lastSubmittedBooking, false, waNum)}
+                                                                    target="_blank"
+                                                                    rel="noopener noreferrer"
+                                                                    className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg font-bold text-[10px]"
+                                                                >
+                                                                    📲 إرسال لواتساب الحجوزات {idx + 1} ({waNum})
+                                                                </a>
+                                                            ))}
+                                                        </div>
+                                                    )}
                                                 </div>
                                             )}
                                         </div>
@@ -2392,58 +2546,267 @@ ${link}`))
                                     </div>
                                 )}
 
-                                {activeTab === 'pending' && userPerms.pending && (
-                                    <div className="space-y-3 text-xs">
-                                        <div className="flex flex-wrap justify-between items-center gap-2">
-                                            <h2 className="text-sm font-bold text-amber-400">⏳ طلبات حجز الجمهور المعلقة (بانتظار التأكيد)</h2>
-                                            <button onClick={copyPublicBookingLink} className="bg-slate-800 hover:bg-slate-700 text-emerald-300 px-3 py-1 rounded-lg text-[11px] font-bold">
-                                                🔗 نسخ الرابط المنفصل للجمهور
-                                            </button>
-                                        </div>
-                                        {pendingList.length === 0 ? (
-                                            <p className="text-slate-400 bg-slate-950 p-4 rounded-xl border border-slate-800">لا توجد طلبات حجز معلقة حالياً.</p>
-                                        ) : (
-                                            pendingList.map(b => {
-                                                const showItem = shows.find(s => Number(s.id) === Number(b.showId));
-                                                return (
-                                                    <div key={b.id} className="bg-slate-950 p-3.5 rounded-xl border border-slate-800 space-y-3">
-                                                        <div className="space-y-1">
-                                                            <p className="font-bold text-white text-sm">{b.fullName} <span className="text-emerald-400 text-xs">({b.phone})</span></p>
-                                                            <p className="text-slate-400 text-[11px]">
-                                                                الحفلة: <span className="text-slate-200">{showItem ? formatShowOptionLabel(showItem) : `#${b.showId}`}</span> | الكراسي: <span className="text-amber-300 font-bold">{(b.seats || []).join(', ')}</span>
-                                                            </p>
-                                                            <p className="text-slate-500 text-[10px]">وقت الطلب: {b.createdAt} | رقم الطلب: <span className="text-emerald-300">{b.id}</span></p>
-                                                            {b.receiptData && (
-                                                                <div className="pt-1">
-                                                                    <a href={b.receiptData} download={`receipt_${b.id}.jpg`} className="inline-block">
-                                                                        <img src={b.receiptData} alt="صورة التحويل" className="w-24 h-24 object-cover rounded-lg border border-slate-700" />
-                                                                    </a>
+                                {activeTab === 'pending' && userPerms.pending && (() => {
+                                    const processedBookings = Object.values(pendingBookings || {}).filter(
+                                        b => b && (b.status === 'approved' || b.status === 'rejected')
+                                    );
+
+                                    const reviewerGroupsMap = {};
+                                    processedBookings.forEach(b => {
+                                        const actorName = b.status === 'approved'
+                                            ? (b.approvedBy || 'غير محدد')
+                                            : (b.rejectedBy || 'غير محدد');
+                                        const actorUser = b.status === 'approved'
+                                            ? (b.approvedByUsername || actorName)
+                                            : (b.rejectedByUsername || actorName);
+                                        const groupKey = `${actorUser}__${actorName}`;
+                                        if (!reviewerGroupsMap[groupKey]) {
+                                            reviewerGroupsMap[groupKey] = {
+                                                key: groupKey,
+                                                name: actorName,
+                                                username: actorUser,
+                                                approved: [],
+                                                rejected: [],
+                                                all: []
+                                            };
+                                        }
+                                        reviewerGroupsMap[groupKey].all.push(b);
+                                        if (b.status === 'approved') {
+                                            reviewerGroupsMap[groupKey].approved.push(b);
+                                        } else {
+                                            reviewerGroupsMap[groupKey].rejected.push(b);
+                                        }
+                                    });
+
+                                    const reviewerGroups = Object.values(reviewerGroupsMap);
+                                    const activeReviewerGroup = reviewerGroups.find(g => g.key === selectedReviewerKey) || null;
+                                    const filteredReviewerItems = activeReviewerGroup
+                                        ? activeReviewerGroup.all.filter(item =>
+                                            reviewerFilterStatus === 'all' ? true : item.status === reviewerFilterStatus
+                                        )
+                                        : [];
+
+                                    const copyReviewerReport = (group) => {
+                                        if (!group) return;
+                                        const lines = [
+                                            `📋 تقرير مراجعة الطلبات - ${group.name}`,
+                                            `✅ المقبولة: ${group.approved.length} | ❌ المرفوضة: ${group.rejected.length} | الإجمالي: ${group.all.length}`,
+                                            `---------------------------`
+                                        ];
+                                        group.all.forEach((item, i) => {
+                                            const sObj = shows.find(s => Number(s.id) === Number(item.showId));
+                                            const statusTxt = item.status === 'approved' ? 'مقبول ✅' : 'مرفوض ❌';
+                                            const actionTime = item.status === 'approved' ? (item.approvedAt || '-') : (item.rejectedAt || '-');
+                                            lines.push(
+                                                `${i + 1}) [${statusTxt}] ${item.fullName} (${item.phone}) | الكراسي: ${(item.seats || []).join(', ')} | الحفلة: ${sObj ? sObj.name : '#' + item.showId} | وقت الطلب: ${item.createdAt || '-'} | وقت القرار: ${actionTime} | رقم الطلب: ${item.id}`
+                                            );
+                                        });
+                                        const reportText = lines.join('\n');
+                                        if (navigator.clipboard && navigator.clipboard.writeText) {
+                                            navigator.clipboard.writeText(reportText)
+                                                .then(() => alert(`تم نسخ تقرير (${group.name}) بنجاح!`))
+                                                .catch(() => prompt('انسخ التقرير:', reportText));
+                                        } else {
+                                            prompt('انسخ التقرير:', reportText);
+                                        }
+                                    };
+
+                                    return (
+                                        <div className="space-y-5 text-xs">
+                                            <div className="space-y-3">
+                                                <div className="flex flex-wrap justify-between items-center gap-2">
+                                                    <h2 className="text-sm font-bold text-amber-400">⏳ طلبات حجز الجمهور المعلقة (بانتظار التأكيد)</h2>
+                                                    <button onClick={copyPublicBookingLink} className="bg-slate-800 hover:bg-slate-700 text-emerald-300 px-3 py-1 rounded-lg text-[11px] font-bold">
+                                                        🔗 نسخ الرابط المنفصل للجمهور
+                                                    </button>
+                                                </div>
+                                                {pendingList.length === 0 ? (
+                                                    <p className="text-slate-400 bg-slate-950 p-4 rounded-xl border border-slate-800">لا توجد طلبات حجز معلقة حالياً.</p>
+                                                ) : (
+                                                    pendingList.map(b => {
+                                                        const showItem = shows.find(s => Number(s.id) === Number(b.showId));
+                                                        return (
+                                                            <div key={b.id} className="bg-slate-950 p-3.5 rounded-xl border border-slate-800 space-y-3">
+                                                                <div className="space-y-1">
+                                                                    <p className="font-bold text-white text-sm">{b.fullName} <span className="text-emerald-400 text-xs">({b.phone})</span></p>
+                                                                    <p className="text-slate-400 text-[11px]">
+                                                                        الحفلة: <span className="text-slate-200">{showItem ? formatShowOptionLabel(showItem) : `#${b.showId}`}</span> | الكراسي: <span className="text-amber-300 font-bold">{(b.seats || []).join(', ')}</span>
+                                                                    </p>
+                                                                    <p className="text-slate-500 text-[10px]">وقت الطلب: {b.createdAt} | رقم الطلب: <span className="text-emerald-300">{b.id}</span></p>
+                                                                    {b.receiptData && (
+                                                                        <div className="pt-1">
+                                                                            <a href={b.receiptData} download={`receipt_${b.id}.jpg`} className="inline-block">
+                                                                                <img src={b.receiptData} alt="صورة التحويل" className="w-24 h-24 object-cover rounded-lg border border-slate-700" />
+                                                                            </a>
+                                                                        </div>
+                                                                    )}
                                                                 </div>
-                                                            )}
+
+                                                                <div className="flex flex-col gap-2">
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => approvePendingBooking(b)}
+                                                                        className="w-full bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-2 rounded-lg font-bold text-[11px]"
+                                                                    >
+                                                                        ✅ تأكيد الحجز وإرسال تأكيد واتساب للعميل ({b.phone})
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => rejectPendingBooking(b)}
+                                                                        className="w-full bg-red-600/20 hover:bg-red-600/30 text-red-400 border border-red-600/30 px-3.5 py-2 rounded-lg font-bold text-[11px]"
+                                                                    >
+                                                                        ❌ رفض
+                                                                    </button>
+                                                                </div>
+                                                            </div>
+                                                        );
+                                                    })
+                                                )}
+                                            </div>
+
+                                            <div className="border-t border-slate-800 pt-4 space-y-3">
+                                                <div>
+                                                    <h3 className="text-sm font-bold text-sky-400">📂 سجل الطلبات السابقة حسب الشخص (المقبولة / المرفوضة)</h3>
+                                                    <p className="text-[11px] text-slate-400 mt-0.5">اضغط على اسم أي شخص لعرض تقرير كامل بكل الطلبات التي قبلها أو رفضها.</p>
+                                                </div>
+
+                                                {reviewerGroups.length === 0 ? (
+                                                    <p className="text-slate-400 bg-slate-950 p-4 rounded-xl border border-slate-800">لا توجد طلبات مقبولة أو مرفوضة مسجلة بعد.</p>
+                                                ) : (
+                                                    <>
+                                                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                                                            {reviewerGroups.map(group => {
+                                                                const isSelected = activeReviewerGroup?.key === group.key;
+                                                                return (
+                                                                    <button
+                                                                        type="button"
+                                                                        key={group.key}
+                                                                        onClick={() => {
+                                                                            setSelectedReviewerKey(isSelected ? '' : group.key);
+                                                                            setReviewerFilterStatus('all');
+                                                                        }}
+                                                                        className={`text-right p-3.5 rounded-xl border transition space-y-1.5 ${
+                                                                            isSelected
+                                                                                ? 'bg-sky-950/50 border-sky-500 text-white'
+                                                                                : 'bg-slate-950 border-slate-800 hover:border-slate-700 text-slate-200'
+                                                                        }`}
+                                                                    >
+                                                                        <div className="flex justify-between items-center">
+                                                                            <span className="font-bold text-sm text-sky-300">👤 {group.name}</span>
+                                                                            <span className="text-[10px] bg-slate-900 px-2 py-0.5 rounded-full text-slate-300">
+                                                                                {group.all.length} طلب
+                                                                            </span>
+                                                                        </div>
+                                                                        <div className="flex items-center gap-3 text-[11px]">
+                                                                            <span className="text-emerald-400 font-bold">✅ مقبول: {group.approved.length}</span>
+                                                                            <span className="text-red-400 font-bold">❌ مرفوض: {group.rejected.length}</span>
+                                                                        </div>
+                                                                    </button>
+                                                                );
+                                                            })}
                                                         </div>
 
-                                                        <div className="flex flex-col gap-2">
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => approvePendingBooking(b)}
-                                                                className="w-full bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-2 rounded-lg font-bold text-[11px]"
-                                                            >
-                                                                ✅ تأكيد الحجز وإرسال البيانات واتساب
-                                                            </button>
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => rejectPendingBooking(b)}
-                                                                className="w-full bg-red-600/20 hover:bg-red-600/30 text-red-400 border border-red-600/30 px-3.5 py-2 rounded-lg font-bold text-[11px]"
-                                                            >
-                                                                ❌ رفض
-                                                            </button>
-                                                        </div>
-                                                    </div>
-                                                );
-                                            })
-                                        )}
-                                    </div>
-                                )}
+                                                        {activeReviewerGroup && (
+                                                            <div className="bg-slate-950 p-4 rounded-2xl border border-sky-500/40 space-y-3">
+                                                                <div className="flex flex-wrap justify-between items-center gap-2 border-b border-slate-800 pb-2.5">
+                                                                    <div>
+                                                                        <h4 className="font-bold text-sm text-sky-300">
+                                                                            📑 تقرير الطلبات الخاصة بـ: {activeReviewerGroup.name}
+                                                                        </h4>
+                                                                        <p className="text-[11px] text-slate-400 mt-0.5">
+                                                                            إجمالي {activeReviewerGroup.all.length} طلب — مقبول ({activeReviewerGroup.approved.length}) | مرفوض ({activeReviewerGroup.rejected.length})
+                                                                        </p>
+                                                                    </div>
+                                                                    <div className="flex flex-wrap items-center gap-1.5">
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => setReviewerFilterStatus('all')}
+                                                                            className={`px-2.5 py-1 rounded-lg text-[10px] font-bold ${reviewerFilterStatus === 'all' ? 'bg-sky-600 text-white' : 'bg-slate-900 text-slate-300'}`}
+                                                                        >
+                                                                            الكل ({activeReviewerGroup.all.length})
+                                                                        </button>
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => setReviewerFilterStatus('approved')}
+                                                                            className={`px-2.5 py-1 rounded-lg text-[10px] font-bold ${reviewerFilterStatus === 'approved' ? 'bg-emerald-600 text-white' : 'bg-slate-900 text-emerald-300'}`}
+                                                                        >
+                                                                            المقبولة ({activeReviewerGroup.approved.length})
+                                                                        </button>
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => setReviewerFilterStatus('rejected')}
+                                                                            className={`px-2.5 py-1 rounded-lg text-[10px] font-bold ${reviewerFilterStatus === 'rejected' ? 'bg-red-600 text-white' : 'bg-slate-900 text-red-300'}`}
+                                                                        >
+                                                                            المرفوضة ({activeReviewerGroup.rejected.length})
+                                                                        </button>
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => copyReviewerReport(activeReviewerGroup)}
+                                                                            className="bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 border border-amber-500/40 px-2.5 py-1 rounded-lg text-[10px] font-bold"
+                                                                        >
+                                                                            📋 نسخ التقرير
+                                                                        </button>
+                                                                    </div>
+                                                                </div>
+
+                                                                <div className="space-y-2">
+                                                                    {filteredReviewerItems.map(item => {
+                                                                        const sObj = shows.find(s => Number(s.id) === Number(item.showId));
+                                                                        const isApproved = item.status === 'approved';
+                                                                        return (
+                                                                            <div
+                                                                                key={item.id}
+                                                                                className={`p-3 rounded-xl border space-y-1.5 ${
+                                                                                    isApproved
+                                                                                        ? 'bg-emerald-950/20 border-emerald-700/40'
+                                                                                        : 'bg-red-950/20 border-red-700/40'
+                                                                                }`}
+                                                                            >
+                                                                                <div className="flex flex-wrap justify-between items-center gap-2">
+                                                                                    <p className="font-bold text-white text-xs">
+                                                                                        {item.fullName} <span className="text-emerald-300">({item.phone})</span>
+                                                                                    </p>
+                                                                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${isApproved ? 'bg-emerald-600/30 text-emerald-300' : 'bg-red-600/30 text-red-300'}`}>
+                                                                                        {isApproved ? '✅ تم القبول' : '❌ تم الرفض'}
+                                                                                    </span>
+                                                                                </div>
+                                                                                <p className="text-[11px] text-slate-300">
+                                                                                    🎪 الحفلة: <span className="text-white">{sObj ? formatShowOptionLabel(sObj) : `#${item.showId}`}</span> | 💺 الكراسي: <strong className="text-amber-300">{(item.seats || []).join(', ')}</strong>
+                                                                                </p>
+                                                                                <div className="flex flex-wrap justify-between items-center gap-2 text-[10px] text-slate-400">
+                                                                                    <span>🕒 وقت الطلب: <strong className="text-slate-200">{item.createdAt || 'غير مسجل'}</strong></span>
+                                                                                    <span>
+                                                                                        {isApproved
+                                                                                            ? <>✔️ قُبل بواسطة <strong className="text-emerald-300">{item.approvedBy}</strong> في: <strong className="text-slate-200">{item.approvedAt || 'غير مسجل'}</strong></>
+                                                                                            : <>✖️ رُفض بواسطة <strong className="text-red-300">{item.rejectedBy}</strong> في: <strong className="text-slate-200">{item.rejectedAt || 'غير مسجل'}</strong></>
+                                                                                        }
+                                                                                    </span>
+                                                                                </div>
+                                                                                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                                                                                    <span className="text-[10px] text-slate-500">رقم الطلب: {item.id}</span>
+                                                                                    {isApproved && item.phone && (
+                                                                                        <a
+                                                                                            href={getWhatsappUrlForBooking(item, true, item.phone)}
+                                                                                            target="_blank"
+                                                                                            rel="noopener noreferrer"
+                                                                                            className="bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 px-2.5 py-1 rounded-lg text-[10px] font-bold"
+                                                                                        >
+                                                                                            📲 إرسال رسالة التأكيد للعميل
+                                                                                        </a>
+                                                                                    )}
+                                                                                </div>
+                                                                            </div>
+                                                                        );
+                                                                    })}
+                                                                </div>
+                                                            </div>
+                                                        )}
+                                                    </>
+                                                )}
+                                            </div>
+                                        </div>
+                                    );
+                                })()}
 
                                 {activeTab === 'reports' && userPerms.reports && (
                                     <div className="space-y-4 text-xs">
@@ -3023,32 +3386,64 @@ ${link}`))
                                         <div className="flex flex-wrap justify-between items-center gap-2">
                                             <div>
                                                 <h2 className="text-base font-bold text-cyan-400">💳 إعدادات أرقام الواتساب و InstaPay (للمطور فقط)</h2>
-                                                <p className="text-[11px] text-slate-400 mt-0.5">أي تعديل هنا يُحفظ مباشرة في قاعدة البيانات ويُطبق فوراً على صفحة حجز الجمهور ورسائل تأكيد الحجوزات.</p>
+                                                <p className="text-[11px] text-slate-400 mt-0.5">أضف أكثر من رقم لاستقبال رسائل الحجز من الجمهور؛ عند إرسال الحجز يفتح واتساب على الرقم الأساسي وتظهر أزرار سريعة لباقي الأرقام.</p>
                                             </div>
                                         </div>
 
                                         <form onSubmit={handleSavePaymentConfig} className="max-w-xl bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
-                                            <div>
-                                                <label className="block mb-1 text-emerald-300 font-bold">1. رقم واتساب الحجوزات (يُرسل إليه طلب الحجز الجديد من الجمهور)</label>
-                                                <input
-                                                    type="text"
-                                                    value={cfgBookingWhatsapp}
-                                                    onChange={e => setCfgBookingWhatsapp(e.target.value)}
-                                                    placeholder="مثال: 01207969489 أو 201207969489"
-                                                    className="w-full p-2.5 bg-slate-900 border border-slate-800 rounded-lg text-white"
-                                                    required
-                                                />
+                                            <div className="space-y-2">
+                                                <label className="block text-emerald-300 font-bold">1. أرقام واتساب استقبال الحجوزات من الجمهور (يمكن إضافة أكثر من رقم)</label>
+                                                <div className="flex gap-2">
+                                                    <input
+                                                        type="text"
+                                                        value={newBookingWaInput}
+                                                        onChange={e => setNewBookingWaInput(e.target.value)}
+                                                        placeholder="اكتب رقم واتساب جديد (مثال: 010xxxxxxxx)"
+                                                        className="flex-1 p-2.5 bg-slate-900 border border-slate-800 rounded-lg text-white"
+                                                    />
+                                                    <button
+                                                        type="button"
+                                                        onClick={handleAddBookingWaNumber}
+                                                        className="bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-2 rounded-lg font-bold whitespace-nowrap"
+                                                    >
+                                                        + إضافة رقم
+                                                    </button>
+                                                </div>
+
+                                                <div className="space-y-1.5 pt-1">
+                                                    {cfgBookingWhatsapps.map((num, idx) => (
+                                                        <div key={`${num}-${idx}`} className="flex items-center justify-between bg-slate-900 px-3 py-2 rounded-lg border border-slate-800">
+                                                            <div className="flex items-center gap-2">
+                                                                <span className="text-emerald-400 font-bold">#{idx + 1}</span>
+                                                                <span className="text-white font-bold" dir="ltr">{num}</span>
+                                                                {idx === 0 && (
+                                                                    <span className="text-[10px] bg-emerald-600/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-full">
+                                                                        الأساسي (يفتح تلقائياً)
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                            {cfgBookingWhatsapps.length > 1 && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleRemoveBookingWaNumber(idx)}
+                                                                    className="text-red-400 hover:text-red-300 text-[11px] font-bold"
+                                                                >
+                                                                    حذف
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    ))}
+                                                </div>
                                             </div>
 
                                             <div>
-                                                <label className="block mb-1 text-amber-300 font-bold">2. رقم واتساب تأكيد الحجوزات (يُرسل إليه بيانات الحجز بعد التأكيد)</label>
+                                                <label className="block mb-1 text-amber-300 font-bold">2. رقم واتساب احتياطي للإدارة (تأكيد الحجز يُرسل مباشرة لرقم العميل المسجل)</label>
                                                 <input
                                                     type="text"
                                                     value={cfgConfirmWhatsapp}
                                                     onChange={e => setCfgConfirmWhatsapp(e.target.value)}
                                                     placeholder="مثال: 01207969489 أو 201207969489"
                                                     className="w-full p-2.5 bg-slate-900 border border-slate-800 rounded-lg text-white"
-                                                    required
                                                 />
                                             </div>
 
@@ -3086,7 +3481,7 @@ ${link}`))
                                                 <button
                                                     type="button"
                                                     onClick={() => {
-                                                        setCfgBookingWhatsapp(ADMIN_WHATSAPP);
+                                                        setCfgBookingWhatsapps([ADMIN_WHATSAPP]);
                                                         setCfgConfirmWhatsapp(ADMIN_WHATSAPP);
                                                         setCfgInstapayLink(INSTAPAY_LINK);
                                                         setCfgInstapayHandle(INSTAPAY_HANDLE);
@@ -3128,6 +3523,118 @@ ${link}`))
                             </div>
                         </div>
                     )}
+
+                    {seatDetailPopup && isAdminOrDeveloper && (() => {
+                        const info = seatDetailPopup.seatInfo;
+                        const linked = seatDetailPopup.linkedBooking;
+                        const isOnlineBooking = Boolean(
+                            info && (info.source === 'online' || info.bookingId || linked || String(info.username || '').startsWith('guest_'))
+                        );
+                        const statusText = !info
+                            ? 'متاح (غير محجوز)'
+                            : info.status === 'sold'
+                                ? 'مبيوع (أحمر) 🔴'
+                                : info.status === 'booked'
+                                    ? 'محجوز (أخضر) 🟢'
+                                    : info.status === 'pending'
+                                        ? 'قيد الانتظار (أصفر) 🟡'
+                                        : info.status;
+
+                        const holderName = linked?.fullName || info?.guestName || info?.seller || 'غير مسجل';
+                        const holderPhone = linked?.phone || info?.phone || '';
+                        const bookedByDisplay = info?.bookedBy || linked?.approvedBy || (!isOnlineBooking ? info?.seller : '') || 'غير مسجل';
+                        const bookedAtDisplay = info?.bookedAt || linked?.approvedAt || (!isOnlineBooking ? info?.time : '') || '';
+                        const soldByDisplay = info?.soldBy || (info?.status === 'sold' ? info?.seller : '');
+                        const soldAtDisplay = info?.soldAt || (info?.status === 'sold' ? info?.time : '');
+                        const requestedAtDisplay = info?.requestedAt || linked?.createdAt || '';
+
+                        return (
+                            <div
+                                className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3"
+                                onClick={() => setSeatDetailPopup(null)}
+                            >
+                                <div
+                                    className="w-full max-w-md bg-slate-900 border border-sky-500/40 rounded-2xl p-4 shadow-2xl space-y-3 text-xs"
+                                    onClick={(e) => e.stopPropagation()}
+                                >
+                                    <div className="flex justify-between items-center border-b border-slate-800 pb-2.5">
+                                        <div>
+                                            <h3 className="text-sm font-bold text-sky-400">
+                                                💺 تفاصيل الكرسي رقم ({seatDetailPopup.seatCode})
+                                            </h3>
+                                            <p className="text-[10px] text-slate-400 mt-0.5">نافذة خاصة بالإدارة والمطورين فقط</p>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => setSeatDetailPopup(null)}
+                                            className="bg-slate-800 hover:bg-slate-700 text-slate-200 px-2.5 py-1 rounded-lg font-bold text-[11px]"
+                                        >
+                                            إغلاق ✕
+                                        </button>
+                                    </div>
+
+                                    {!info ? (
+                                        <div className="bg-slate-950 p-3.5 rounded-xl border border-slate-800 text-slate-300 space-y-1">
+                                            <p>الحالة: <strong className="text-emerald-400">متاح حالياً</strong></p>
+                                            {seatDetailPopup.discountPct > 0 && (
+                                                <p>الخصم المطبق: <strong className="text-amber-300">{seatDetailPopup.discountPct}%</strong></p>
+                                            )}
+                                        </div>
+                                    ) : (
+                                        <div className="bg-slate-950 p-3.5 rounded-xl border border-slate-800 space-y-2 text-[11px]">
+                                            <div className="flex justify-between items-center">
+                                                <span className="text-slate-400">حالة الكرسي:</span>
+                                                <strong className="text-white">{statusText}</strong>
+                                            </div>
+
+                                            <div className="flex justify-between items-center">
+                                                <span className="text-slate-400">مصدر الحجز:</span>
+                                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${isOnlineBooking ? 'bg-amber-600/20 text-amber-300 border border-amber-500/30' : 'bg-indigo-600/20 text-indigo-300 border border-indigo-500/30'}`}>
+                                                    {isOnlineBooking ? '🌐 حجز من الموقع (أونلاين)' : '👤 حجز داخلي بواسطة مستخدم/بائع'}
+                                                </span>
+                                            </div>
+
+                                            <div className="border-t border-slate-800/80 pt-2 space-y-1.5">
+                                                {isOnlineBooking ? (
+                                                    <>
+                                                        <p><span className="text-slate-400">اسم الحاجز:</span> <strong className="text-white">{holderName}</strong></p>
+                                                        {holderPhone && <p><span className="text-slate-400">رقم التليفون:</span> <strong className="text-emerald-300">{holderPhone}</strong></p>}
+                                                        {requestedAtDisplay && <p><span className="text-slate-400">وقت طلب الحجز:</span> <strong className="text-slate-200">{requestedAtDisplay}</strong></p>}
+                                                        {info.status !== 'pending' && (
+                                                            <>
+                                                                <p><span className="text-slate-400">تم التأكيد بواسطة:</span> <strong className="text-emerald-400">{bookedByDisplay}</strong></p>
+                                                                {bookedAtDisplay && <p><span className="text-slate-400">وقت التأكيد:</span> <strong className="text-slate-200">{bookedAtDisplay}</strong></p>}
+                                                            </>
+                                                        )}
+                                                        {info.status === 'sold' && (
+                                                            <>
+                                                                <p><span className="text-slate-400">تم تأكيد البيع بواسطة:</span> <strong className="text-red-400">{soldByDisplay}</strong></p>
+                                                                {soldAtDisplay && <p><span className="text-slate-400">وقت البيع:</span> <strong className="text-slate-200">{soldAtDisplay}</strong></p>}
+                                                            </>
+                                                        )}
+                                                        {(info.bookingId || linked?.id) && (
+                                                            <p><span className="text-slate-400">رقم الطلب:</span> <strong className="text-sky-300">{info.bookingId || linked?.id}</strong></p>
+                                                        )}
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <p><span className="text-slate-400">حُجز بواسطة (المستخدم):</span> <strong className="text-emerald-400">{bookedByDisplay}</strong></p>
+                                                        {bookedAtDisplay && <p><span className="text-slate-400">وقت الحجز:</span> <strong className="text-slate-200">{bookedAtDisplay}</strong></p>}
+                                                        {info.status === 'sold' && (
+                                                            <>
+                                                                <p><span className="text-slate-400">تم البيع بواسطة:</span> <strong className="text-red-400">{soldByDisplay}</strong></p>
+                                                                {soldAtDisplay && <p><span className="text-slate-400">وقت البيع:</span> <strong className="text-slate-200">{soldAtDisplay}</strong></p>}
+                                                            </>
+                                                        )}
+                                                    </>
+                                                )}
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        );
+                    })()}
                 </div>
             );
         }
