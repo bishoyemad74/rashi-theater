@@ -1466,6 +1466,47 @@ ${link}`))
                 });
             };
 
+            const deleteBookingCompletely = async (booking) => {
+                if (!isDeveloperUser || !booking || !booking.id) return;
+                const seatsLabel = (booking.seats || []).join(', ');
+                const confirmed = window.confirm(
+                    `⚠️ حذف نهائي لبيانات الطلب (${booking.id})؟\n` +
+                    `الاسم: ${booking.fullName || '-'}\n` +
+                    `الكراسي: ${seatsLabel || '-'}\n\n` +
+                    `سيتم مسح الطلب بالكامل من قاعدة البيانات وإرجاع كراسيه متاحة وكأنه لم يُرسل من الأساس!`
+                );
+                if (!confirmed) return;
+
+                const showKey = booking.showId;
+                const currentShowSeats = { ...(seatsData[showKey] || seatsData[String(showKey)] || {}) };
+                let seatsChanged = false;
+
+                (booking.seats || []).forEach(seatCode => {
+                    const rec1 = currentShowSeats[seatCode];
+                    const rec2 = currentShowSeats[String(seatCode)];
+                    if (rec1 && (!rec1.bookingId || String(rec1.bookingId) === String(booking.id))) {
+                        delete currentShowSeats[seatCode];
+                        seatsChanged = true;
+                    }
+                    if (rec2 && (!rec2.bookingId || String(rec2.bookingId) === String(booking.id))) {
+                        delete currentShowSeats[String(seatCode)];
+                        seatsChanged = true;
+                    }
+                });
+
+                Object.keys(currentShowSeats).forEach(code => {
+                    if (currentShowSeats[code] && String(currentShowSeats[code].bookingId) === String(booking.id)) {
+                        delete currentShowSeats[code];
+                        seatsChanged = true;
+                    }
+                });
+
+                if (seatsChanged) {
+                    await db.ref(`seatsData/${showKey}`).set(currentShowSeats);
+                }
+                await db.ref(`pendingBookings/${booking.id}`).remove();
+            };
+
             const cloneLayoutMap = (layoutObj) => ({
                 rightWing: (layoutObj.rightWing || []).map(r => [...r]),
                 rightBack: (layoutObj.rightBack || []).map(r => [...r]),
@@ -2529,18 +2570,26 @@ ${link}`))
 
                                     const reviewerGroupsMap = {};
                                     visibleProcessedBookings.forEach(b => {
-                                        const actorName = b.status === 'approved'
+                                        const actorName = String(b.status === 'approved'
                                             ? (b.approvedBy || 'غير محدد')
-                                            : (b.rejectedBy || 'غير محدد');
-                                        const actorUser = b.status === 'approved'
-                                            ? (b.approvedByUsername || actorName)
-                                            : (b.rejectedByUsername || actorName);
-                                        const groupKey = `${actorUser}__${actorName}`;
+                                            : (b.rejectedBy || 'غير محدد')).trim();
+                                        const rawActorUser = String(b.status === 'approved'
+                                            ? (b.approvedByUsername || '')
+                                            : (b.rejectedByUsername || '')).trim().toLowerCase();
+                                        const canonicalUser = (rawActorUser === 'developer' || actorName === 'المطور الرئيسي')
+                                            ? 'developer'
+                                            : (rawActorUser || actorName.toLowerCase());
+                                        const groupKey = canonicalUser === 'developer'
+                                            ? 'developer'
+                                            : `${canonicalUser}__${actorName}`;
+                                        const displayActorName = canonicalUser === 'developer'
+                                            ? 'المطور الرئيسي'
+                                            : actorName;
                                         if (!reviewerGroupsMap[groupKey]) {
                                             reviewerGroupsMap[groupKey] = {
                                                 key: groupKey,
-                                                name: actorName,
-                                                username: actorUser,
+                                                name: displayActorName,
+                                                username: canonicalUser,
                                                 approved: [],
                                                 rejected: [],
                                                 all: []
@@ -2635,6 +2684,15 @@ ${link}`))
                                                                     >
                                                                         ❌ رفض
                                                                     </button>
+                                                                    {isDeveloperUser && (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => deleteBookingCompletely(b)}
+                                                                            className="w-full bg-slate-900 hover:bg-red-950/60 text-red-300 border border-red-500/30 px-3.5 py-2 rounded-lg font-bold text-[11px]"
+                                                                        >
+                                                                            🗑️ حذف نهائي (كأنه لم يُرسل)
+                                                                        </button>
+                                                                    )}
                                                                 </div>
                                                             </div>
                                                         );
@@ -2772,16 +2830,28 @@ ${link}`))
                                                                                 </div>
                                                                                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                                                                                     <span className="text-[10px] text-slate-500">رقم الطلب: {item.id}</span>
-                                                                                    {isApproved && item.phone && (
-                                                                                        <a
-                                                                                            href={getCustomerConfirmationWhatsappUrl(item)}
-                                                                                            target="_blank"
-                                                                                            rel="noopener noreferrer"
-                                                                                            className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg text-[10px] font-bold"
-                                                                                        >
-                                                                                            📲 إرسال رسالة التأكيد للعميل
-                                                                                        </a>
-                                                                                    )}
+                                                                                    <div className="flex flex-wrap items-center gap-2">
+                                                                                        {isApproved && item.phone && (
+                                                                                            <a
+                                                                                                href={getCustomerConfirmationWhatsappUrl(item)}
+                                                                                                target="_blank"
+                                                                                                rel="noopener noreferrer"
+                                                                                                className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg text-[10px] font-bold"
+                                                                                            >
+                                                                                                📲 إرسال رسالة التأكيد للعميل
+                                                                                            </a>
+                                                                                        )}
+                                                                                        {isDeveloperUser && (
+                                                                                            <button
+                                                                                                type="button"
+                                                                                                onClick={() => deleteBookingCompletely(item)}
+                                                                                                className="bg-red-600/20 hover:bg-red-600/35 text-red-300 border border-red-500/40 px-2.5 py-1.5 rounded-lg text-[10px] font-bold"
+                                                                                                title="حذف نهائي للطلب من قاعدة البيانات"
+                                                                                            >
+                                                                                                🗑️ حذف نهائي
+                                                                                            </button>
+                                                                                        )}
+                                                                                    </div>
                                                                                 </div>
                                                                             </div>
                                                                         );
