@@ -853,13 +853,11 @@
 
             const [paymentConfig, setPaymentConfig] = React.useState({
                 bookingWhatsapp: ADMIN_WHATSAPP,
-                bookingWhatsapps: [ADMIN_WHATSAPP],
                 confirmWhatsapp: ADMIN_WHATSAPP,
                 instapayLink: INSTAPAY_LINK,
                 instapayHandle: INSTAPAY_HANDLE
             });
-            const [cfgBookingWhatsapps, setCfgBookingWhatsapps] = React.useState([ADMIN_WHATSAPP]);
-            const [newBookingWaInput, setNewBookingWaInput] = React.useState('');
+            const [cfgBookingWhatsapp, setCfgBookingWhatsapp] = React.useState(ADMIN_WHATSAPP);
             const [cfgConfirmWhatsapp, setCfgConfirmWhatsapp] = React.useState(ADMIN_WHATSAPP);
             const [cfgInstapayLink, setCfgInstapayLink] = React.useState(INSTAPAY_LINK);
             const [cfgInstapayHandle, setCfgInstapayHandle] = React.useState(INSTAPAY_HANDLE);
@@ -1001,23 +999,15 @@ ${link}`))
                 db.ref('paymentConfig').on('value', s => {
                     if (s.exists()) {
                         const val = s.val() || {};
-                        const fallbackWa = String(val.bookingWhatsapp || val.adminWhatsapp || ADMIN_WHATSAPP).trim() || ADMIN_WHATSAPP;
-                        const rawList = Array.isArray(val.bookingWhatsapps)
-                            ? val.bookingWhatsapps
-                            : (val.bookingWhatsapps && typeof val.bookingWhatsapps === 'object' ? Object.values(val.bookingWhatsapps) : []);
-                        const cleanedList = rawList
-                            .map(n => String(n || '').trim())
-                            .filter(Boolean);
-                        const finalBookingList = cleanedList.length > 0 ? cleanedList : [fallbackWa];
+                        const fallbackWa = String(val.adminWhatsapp || ADMIN_WHATSAPP).trim() || ADMIN_WHATSAPP;
                         const nextCfg = {
-                            bookingWhatsapp: finalBookingList[0],
-                            bookingWhatsapps: finalBookingList,
+                            bookingWhatsapp: String(val.bookingWhatsapp || fallbackWa).trim() || fallbackWa,
                             confirmWhatsapp: String(val.confirmWhatsapp || fallbackWa).trim() || fallbackWa,
                             instapayLink: String(val.instapayLink || INSTAPAY_LINK).trim() || INSTAPAY_LINK,
                             instapayHandle: String(val.instapayHandle || INSTAPAY_HANDLE).trim() || INSTAPAY_HANDLE
                         };
                         setPaymentConfig(nextCfg);
-                        setCfgBookingWhatsapps(finalBookingList);
+                        setCfgBookingWhatsapp(nextCfg.bookingWhatsapp);
                         setCfgConfirmWhatsapp(nextCfg.confirmWhatsapp);
                         setCfgInstapayLink(nextCfg.instapayLink);
                         setCfgInstapayHandle(nextCfg.instapayHandle);
@@ -1210,53 +1200,44 @@ ${link}`))
                 );
             };
 
-            const getWhatsappUrlForBooking = (booking, isConfirmed = false, customTargetNumber = null) => {
+            const getWhatsappUrlForBooking = (booking, isConfirmed = false) => {
                 const msg = buildBookingMessage(booking, isConfirmed);
-                const targetRaw = customTargetNumber
-                    ? customTargetNumber
-                    : isConfirmed
-                        ? (booking.phone || paymentConfig.confirmWhatsapp || paymentConfig.bookingWhatsapp || ADMIN_WHATSAPP)
-                        : ((paymentConfig.bookingWhatsapps && paymentConfig.bookingWhatsapps[0]) || paymentConfig.bookingWhatsapp || ADMIN_WHATSAPP);
+                const targetRaw = isConfirmed
+                    ? (paymentConfig.confirmWhatsapp || paymentConfig.bookingWhatsapp || ADMIN_WHATSAPP)
+                    : (paymentConfig.bookingWhatsapp || ADMIN_WHATSAPP);
                 const waNumber = normalizePhoneForWa(targetRaw);
                 return `https://wa.me/${waNumber}?text=${encodeURIComponent(msg)}`;
             };
 
-            const handleAddBookingWaNumber = () => {
-                const cleanNum = String(newBookingWaInput || '').trim();
-                if (!cleanNum) {
-                    alert('أدخل رقم الواتساب أولاً.');
-                    return;
-                }
-                const digitsOnly = extractElevenDigitsPhone(cleanNum);
-                if (digitsOnly.length < 10) {
-                    alert('برجاء إدخال رقم واتساب صحيح.');
-                    return;
-                }
-                if (cfgBookingWhatsapps.some(n => normalizePhoneForWa(n) === normalizePhoneForWa(cleanNum))) {
-                    alert('هذا الرقم مضاف بالفعل في القائمة.');
-                    return;
-                }
-                setCfgBookingWhatsapps(prev => [...prev, cleanNum]);
-                setNewBookingWaInput('');
-            };
-
-            const handleRemoveBookingWaNumber = (idxToRemove) => {
-                if (cfgBookingWhatsapps.length <= 1) {
-                    alert('يجب الإبقاء على رقم واحد على الأقل لاستقبال الحجوزات.');
-                    return;
-                }
-                setCfgBookingWhatsapps(prev => prev.filter((_, idx) => idx !== idxToRemove));
+            const getCustomerConfirmationWhatsappUrl = (booking) => {
+                const showObj = shows.find(s => Number(s.id) === Number(booking.showId));
+                const showName = showObj
+                    ? `${showObj.name}${showObj.date ? ` (${showObj.date})` : ''}`
+                    : `حفلة #${booking.showId}`;
+                const seatsText = (booking.seats || []).join(', ');
+                const msg =
+                    `أهلاً أ/ *${booking.fullName}* 👋✨\n\n` +
+                    `بنشكرك على حجزك معانا، ويسعدنا نبلغك إنه *تم تأكيد حجزك بنجاح*! 🎉\n\n` +
+                    `🎭 *الحفلة:* ${showName}\n` +
+                    `💺 *أرقام الكراسي:* ${seatsText}\n\n` +
+                    `في انتظار تشريفك لينا، ونتمنالك وقت ممتع! 🤍`;
+                const customerWa = normalizePhoneForWa(booking.phone);
+                return `https://wa.me/${customerWa}?text=${encodeURIComponent(msg)}`;
             };
 
             const handleSavePaymentConfig = async (e) => {
                 if (e && e.preventDefault) e.preventDefault();
                 if (!isDeveloperUser) return;
-                const cleanList = (cfgBookingWhatsapps || []).map(n => String(n || '').trim()).filter(Boolean);
+                const cleanBookingWa = String(cfgBookingWhatsapp || '').trim();
                 const cleanConfirmWa = String(cfgConfirmWhatsapp || '').trim();
                 const cleanLink = String(cfgInstapayLink || '').trim();
                 const cleanHandle = String(cfgInstapayHandle || '').trim();
-                if (cleanList.length === 0) {
-                    alert('برجاء إضافة رقم واتساب واحد على الأقل لاستقبال الحجوزات.');
+                if (!cleanBookingWa) {
+                    alert('برجاء إدخال رقم واتساب الحجوزات.');
+                    return;
+                }
+                if (!cleanConfirmWa) {
+                    alert('برجاء إدخال رقم واتساب تأكيد الحجوزات.');
                     return;
                 }
                 if (!cleanLink) {
@@ -1265,12 +1246,10 @@ ${link}`))
                 }
                 setSavingPaymentConfig(true);
                 try {
-                    const primaryBookingWa = cleanList[0];
                     const payload = {
-                        bookingWhatsapp: primaryBookingWa,
-                        bookingWhatsapps: cleanList,
-                        confirmWhatsapp: cleanConfirmWa || primaryBookingWa,
-                        adminWhatsapp: primaryBookingWa,
+                        bookingWhatsapp: cleanBookingWa,
+                        confirmWhatsapp: cleanConfirmWa,
+                        adminWhatsapp: cleanBookingWa,
                         instapayLink: cleanLink,
                         instapayHandle: cleanHandle || INSTAPAY_HANDLE,
                         updatedAt: new Date().toLocaleString('ar-EG'),
@@ -1279,7 +1258,6 @@ ${link}`))
                     await db.ref('paymentConfig').set(payload);
                     setPaymentConfig({
                         bookingWhatsapp: payload.bookingWhatsapp,
-                        bookingWhatsapps: payload.bookingWhatsapps,
                         confirmWhatsapp: payload.confirmWhatsapp,
                         instapayLink: payload.instapayLink,
                         instapayHandle: payload.instapayHandle
@@ -1458,7 +1436,7 @@ ${link}`))
                     };
                 });
 
-                const waCustomerUrl = getWhatsappUrlForBooking(booking, true, booking.phone);
+                const waAdminConfirmUrl = getWhatsappUrlForBooking(booking, true);
 
                 await db.ref(`seatsData/${showKey}`).set(currentShowSeats);
                 await db.ref(`pendingBookings/${booking.id}`).update({
@@ -1468,7 +1446,7 @@ ${link}`))
                     approvedAt: approvedFullTime
                 });
 
-                window.location.href = waCustomerUrl;
+                window.location.href = waAdminConfirmUrl;
             };
 
             const rejectPendingBooking = async (booking) => {
@@ -2359,25 +2337,8 @@ ${link}`))
                                             </button>
 
                                             {lastSubmittedBooking && (
-                                                <div className="bg-emerald-950/50 border border-emerald-600/50 p-3 rounded-xl text-[11px] text-emerald-200 space-y-2">
-                                                    <p>
-                                                        ✅ تم تسجيل الطلب رقم ({lastSubmittedBooking.id}) — الاسم: {lastSubmittedBooking.fullName} | الهاتف: {lastSubmittedBooking.phone} | الكراسي: {(lastSubmittedBooking.seats || []).join(', ')}
-                                                    </p>
-                                                    {(paymentConfig.bookingWhatsapps || []).length > 0 && (
-                                                        <div className="flex flex-wrap gap-2 pt-1">
-                                                            {(paymentConfig.bookingWhatsapps || []).map((waNum, idx) => (
-                                                                <a
-                                                                    key={`${waNum}-${idx}`}
-                                                                    href={getWhatsappUrlForBooking(lastSubmittedBooking, false, waNum)}
-                                                                    target="_blank"
-                                                                    rel="noopener noreferrer"
-                                                                    className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg font-bold text-[10px]"
-                                                                >
-                                                                    📲 إرسال لواتساب الحجوزات {idx + 1} ({waNum})
-                                                                </a>
-                                                            ))}
-                                                        </div>
-                                                    )}
+                                                <div className="bg-emerald-950/50 border border-emerald-600/50 p-3 rounded-xl text-[11px] text-emerald-200">
+                                                    ✅ تم تسجيل الطلب رقم ({lastSubmittedBooking.id}) — الاسم: {lastSubmittedBooking.fullName} | الهاتف: {lastSubmittedBooking.phone} | الكراسي: {(lastSubmittedBooking.seats || []).join(', ')}
                                                 </div>
                                             )}
                                         </div>
@@ -2547,12 +2508,27 @@ ${link}`))
                                 )}
 
                                 {activeTab === 'pending' && userPerms.pending && (() => {
-                                    const processedBookings = Object.values(pendingBookings || {}).filter(
+                                    const currentUsernameLower = String(currentUser?.username || '').trim().toLowerCase();
+                                    const currentDisplayName = String(currentUser?.name || '').trim();
+
+                                    const isProcessedByCurrentUser = (b) => {
+                                        const actorUser = String(b.status === 'approved' ? (b.approvedByUsername || '') : (b.rejectedByUsername || '')).trim().toLowerCase();
+                                        const actorName = String(b.status === 'approved' ? (b.approvedBy || '') : (b.rejectedBy || '')).trim();
+                                        if (actorUser && currentUsernameLower && actorUser === currentUsernameLower) return true;
+                                        if (actorName && currentDisplayName && actorName === currentDisplayName) return true;
+                                        return false;
+                                    };
+
+                                    const allProcessedBookings = Object.values(pendingBookings || {}).filter(
                                         b => b && (b.status === 'approved' || b.status === 'rejected')
                                     );
 
+                                    const visibleProcessedBookings = isDeveloperUser
+                                        ? allProcessedBookings
+                                        : allProcessedBookings.filter(isProcessedByCurrentUser);
+
                                     const reviewerGroupsMap = {};
-                                    processedBookings.forEach(b => {
+                                    visibleProcessedBookings.forEach(b => {
                                         const actorName = b.status === 'approved'
                                             ? (b.approvedBy || 'غير محدد')
                                             : (b.rejectedBy || 'غير محدد');
@@ -2579,7 +2555,9 @@ ${link}`))
                                     });
 
                                     const reviewerGroups = Object.values(reviewerGroupsMap);
-                                    const activeReviewerGroup = reviewerGroups.find(g => g.key === selectedReviewerKey) || null;
+                                    const activeReviewerGroup = isDeveloperUser
+                                        ? (reviewerGroups.find(g => g.key === selectedReviewerKey) || null)
+                                        : (reviewerGroups[0] || null);
                                     const filteredReviewerItems = activeReviewerGroup
                                         ? activeReviewerGroup.all.filter(item =>
                                             reviewerFilterStatus === 'all' ? true : item.status === reviewerFilterStatus
@@ -2648,7 +2626,7 @@ ${link}`))
                                                                         onClick={() => approvePendingBooking(b)}
                                                                         className="w-full bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-2 rounded-lg font-bold text-[11px]"
                                                                     >
-                                                                        ✅ تأكيد الحجز وإرسال تأكيد واتساب للعميل ({b.phone})
+                                                                        ✅ تأكيد الحجز وإرسال البيانات واتساب
                                                                     </button>
                                                                     <button
                                                                         type="button"
@@ -2666,45 +2644,55 @@ ${link}`))
 
                                             <div className="border-t border-slate-800 pt-4 space-y-3">
                                                 <div>
-                                                    <h3 className="text-sm font-bold text-sky-400">📂 سجل الطلبات السابقة حسب الشخص (المقبولة / المرفوضة)</h3>
-                                                    <p className="text-[11px] text-slate-400 mt-0.5">اضغط على اسم أي شخص لعرض تقرير كامل بكل الطلبات التي قبلها أو رفضها.</p>
+                                                    <h3 className="text-sm font-bold text-sky-400">
+                                                        {isDeveloperUser
+                                                            ? '📂 سجل الطلبات السابقة حسب الشخص (المقبولة / المرفوضة)'
+                                                            : '📂 سجل طلباتي السابقة (المقبولة / المرفوضة)'}
+                                                    </h3>
+                                                    <p className="text-[11px] text-slate-400 mt-0.5">
+                                                        {isDeveloperUser
+                                                            ? 'اضغط على اسم أي شخص لعرض تقرير كامل بكل الطلبات التي قبلها أو رفضها.'
+                                                            : 'تظهر هنا الطلبات التي قمت بقبولها أو رفضها فقط، مع إمكانية إرسال رسالة تأكيد للعميل.'}
+                                                    </p>
                                                 </div>
 
                                                 {reviewerGroups.length === 0 ? (
-                                                    <p className="text-slate-400 bg-slate-950 p-4 rounded-xl border border-slate-800">لا توجد طلبات مقبولة أو مرفوضة مسجلة بعد.</p>
+                                                    <p className="text-slate-400 bg-slate-950 p-4 rounded-xl border border-slate-800">لا توجد طلبات مقبولة أو مرفوضة مسجلة لك بعد.</p>
                                                 ) : (
                                                     <>
-                                                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                                                            {reviewerGroups.map(group => {
-                                                                const isSelected = activeReviewerGroup?.key === group.key;
-                                                                return (
-                                                                    <button
-                                                                        type="button"
-                                                                        key={group.key}
-                                                                        onClick={() => {
-                                                                            setSelectedReviewerKey(isSelected ? '' : group.key);
-                                                                            setReviewerFilterStatus('all');
-                                                                        }}
-                                                                        className={`text-right p-3.5 rounded-xl border transition space-y-1.5 ${
-                                                                            isSelected
-                                                                                ? 'bg-sky-950/50 border-sky-500 text-white'
-                                                                                : 'bg-slate-950 border-slate-800 hover:border-slate-700 text-slate-200'
-                                                                        }`}
-                                                                    >
-                                                                        <div className="flex justify-between items-center">
-                                                                            <span className="font-bold text-sm text-sky-300">👤 {group.name}</span>
-                                                                            <span className="text-[10px] bg-slate-900 px-2 py-0.5 rounded-full text-slate-300">
-                                                                                {group.all.length} طلب
-                                                                            </span>
-                                                                        </div>
-                                                                        <div className="flex items-center gap-3 text-[11px]">
-                                                                            <span className="text-emerald-400 font-bold">✅ مقبول: {group.approved.length}</span>
-                                                                            <span className="text-red-400 font-bold">❌ مرفوض: {group.rejected.length}</span>
-                                                                        </div>
-                                                                    </button>
-                                                                );
-                                                            })}
-                                                        </div>
+                                                        {isDeveloperUser && (
+                                                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                                                                {reviewerGroups.map(group => {
+                                                                    const isSelected = activeReviewerGroup?.key === group.key;
+                                                                    return (
+                                                                        <button
+                                                                            type="button"
+                                                                            key={group.key}
+                                                                            onClick={() => {
+                                                                                setSelectedReviewerKey(isSelected ? '' : group.key);
+                                                                                setReviewerFilterStatus('all');
+                                                                            }}
+                                                                            className={`text-right p-3.5 rounded-xl border transition space-y-1.5 ${
+                                                                                isSelected
+                                                                                    ? 'bg-sky-950/50 border-sky-500 text-white'
+                                                                                    : 'bg-slate-950 border-slate-800 hover:border-slate-700 text-slate-200'
+                                                                            }`}
+                                                                        >
+                                                                            <div className="flex justify-between items-center">
+                                                                                <span className="font-bold text-sm text-sky-300">👤 {group.name}</span>
+                                                                                <span className="text-[10px] bg-slate-900 px-2 py-0.5 rounded-full text-slate-300">
+                                                                                    {group.all.length} طلب
+                                                                                </span>
+                                                                            </div>
+                                                                            <div className="flex items-center gap-3 text-[11px]">
+                                                                                <span className="text-emerald-400 font-bold">✅ مقبول: {group.approved.length}</span>
+                                                                                <span className="text-red-400 font-bold">❌ مرفوض: {group.rejected.length}</span>
+                                                                            </div>
+                                                                        </button>
+                                                                    );
+                                                                })}
+                                                            </div>
+                                                        )}
 
                                                         {activeReviewerGroup && (
                                                             <div className="bg-slate-950 p-4 rounded-2xl border border-sky-500/40 space-y-3">
@@ -2786,10 +2774,10 @@ ${link}`))
                                                                                     <span className="text-[10px] text-slate-500">رقم الطلب: {item.id}</span>
                                                                                     {isApproved && item.phone && (
                                                                                         <a
-                                                                                            href={getWhatsappUrlForBooking(item, true, item.phone)}
+                                                                                            href={getCustomerConfirmationWhatsappUrl(item)}
                                                                                             target="_blank"
                                                                                             rel="noopener noreferrer"
-                                                                                            className="bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 px-2.5 py-1 rounded-lg text-[10px] font-bold"
+                                                                                            className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg text-[10px] font-bold"
                                                                                         >
                                                                                             📲 إرسال رسالة التأكيد للعميل
                                                                                         </a>
@@ -3386,64 +3374,32 @@ ${link}`))
                                         <div className="flex flex-wrap justify-between items-center gap-2">
                                             <div>
                                                 <h2 className="text-base font-bold text-cyan-400">💳 إعدادات أرقام الواتساب و InstaPay (للمطور فقط)</h2>
-                                                <p className="text-[11px] text-slate-400 mt-0.5">أضف أكثر من رقم لاستقبال رسائل الحجز من الجمهور؛ عند إرسال الحجز يفتح واتساب على الرقم الأساسي وتظهر أزرار سريعة لباقي الأرقام.</p>
+                                                <p className="text-[11px] text-slate-400 mt-0.5">أي تعديل هنا يُحفظ مباشرة في قاعدة البيانات ويُطبق فوراً على صفحة حجز الجمهور ورسائل تأكيد الحجوزات.</p>
                                             </div>
                                         </div>
 
                                         <form onSubmit={handleSavePaymentConfig} className="max-w-xl bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
-                                            <div className="space-y-2">
-                                                <label className="block text-emerald-300 font-bold">1. أرقام واتساب استقبال الحجوزات من الجمهور (يمكن إضافة أكثر من رقم)</label>
-                                                <div className="flex gap-2">
-                                                    <input
-                                                        type="text"
-                                                        value={newBookingWaInput}
-                                                        onChange={e => setNewBookingWaInput(e.target.value)}
-                                                        placeholder="اكتب رقم واتساب جديد (مثال: 010xxxxxxxx)"
-                                                        className="flex-1 p-2.5 bg-slate-900 border border-slate-800 rounded-lg text-white"
-                                                    />
-                                                    <button
-                                                        type="button"
-                                                        onClick={handleAddBookingWaNumber}
-                                                        className="bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-2 rounded-lg font-bold whitespace-nowrap"
-                                                    >
-                                                        + إضافة رقم
-                                                    </button>
-                                                </div>
-
-                                                <div className="space-y-1.5 pt-1">
-                                                    {cfgBookingWhatsapps.map((num, idx) => (
-                                                        <div key={`${num}-${idx}`} className="flex items-center justify-between bg-slate-900 px-3 py-2 rounded-lg border border-slate-800">
-                                                            <div className="flex items-center gap-2">
-                                                                <span className="text-emerald-400 font-bold">#{idx + 1}</span>
-                                                                <span className="text-white font-bold" dir="ltr">{num}</span>
-                                                                {idx === 0 && (
-                                                                    <span className="text-[10px] bg-emerald-600/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-full">
-                                                                        الأساسي (يفتح تلقائياً)
-                                                                    </span>
-                                                                )}
-                                                            </div>
-                                                            {cfgBookingWhatsapps.length > 1 && (
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => handleRemoveBookingWaNumber(idx)}
-                                                                    className="text-red-400 hover:text-red-300 text-[11px] font-bold"
-                                                                >
-                                                                    حذف
-                                                                </button>
-                                                            )}
-                                                        </div>
-                                                    ))}
-                                                </div>
+                                            <div>
+                                                <label className="block mb-1 text-emerald-300 font-bold">1. رقم واتساب الحجوزات (يُرسل إليه طلب الحجز الجديد من الجمهور)</label>
+                                                <input
+                                                    type="text"
+                                                    value={cfgBookingWhatsapp}
+                                                    onChange={e => setCfgBookingWhatsapp(e.target.value)}
+                                                    placeholder="مثال: 01207969489 أو 201207969489"
+                                                    className="w-full p-2.5 bg-slate-900 border border-slate-800 rounded-lg text-white"
+                                                    required
+                                                />
                                             </div>
 
                                             <div>
-                                                <label className="block mb-1 text-amber-300 font-bold">2. رقم واتساب احتياطي للإدارة (تأكيد الحجز يُرسل مباشرة لرقم العميل المسجل)</label>
+                                                <label className="block mb-1 text-amber-300 font-bold">2. رقم واتساب تأكيد الحجوزات (يُرسل إليه بيانات الحجز بعد التأكيد)</label>
                                                 <input
                                                     type="text"
                                                     value={cfgConfirmWhatsapp}
                                                     onChange={e => setCfgConfirmWhatsapp(e.target.value)}
                                                     placeholder="مثال: 01207969489 أو 201207969489"
                                                     className="w-full p-2.5 bg-slate-900 border border-slate-800 rounded-lg text-white"
+                                                    required
                                                 />
                                             </div>
 
@@ -3481,7 +3437,7 @@ ${link}`))
                                                 <button
                                                     type="button"
                                                     onClick={() => {
-                                                        setCfgBookingWhatsapps([ADMIN_WHATSAPP]);
+                                                        setCfgBookingWhatsapp(ADMIN_WHATSAPP);
                                                         setCfgConfirmWhatsapp(ADMIN_WHATSAPP);
                                                         setCfgInstapayLink(INSTAPAY_LINK);
                                                         setCfgInstapayHandle(INSTAPAY_HANDLE);
@@ -3652,4 +3608,4 @@ ${link}`))
   }
 </script>
 </body>
-    </html>
+</html>
