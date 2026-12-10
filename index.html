@@ -658,6 +658,31 @@
             return Math.max(0, price * (1 - pct / 100));
         }
 
+        function isSeatFromOnlineBooking(seatCode, seatObj, showId, pendingBookingsMap) {
+            if (seatObj) {
+                if (
+                    seatObj.source === 'online' ||
+                    seatObj.bookingId ||
+                    seatObj.guestName ||
+                    seatObj.phone ||
+                    String(seatObj.username || '').startsWith('guest_') ||
+                    /\(01\d{9}\)/.test(String(seatObj.seller || ''))
+                ) {
+                    return true;
+                }
+            }
+            const codeStr = String(seatCode || '').trim();
+            const showIdNum = Number(showId);
+            const allBookings = Object.values(pendingBookingsMap || {});
+            return allBookings.some(b =>
+                b &&
+                b.status === 'approved' &&
+                Number(b.showId) === showIdNum &&
+                Array.isArray(b.seats) &&
+                b.seats.some(s => String(s || '').trim() === codeStr)
+            );
+        }
+
         function parseArabicOrIsoTimestamp(rawVal) {
             if (!rawVal) return 0;
             const str = String(rawVal).trim();
@@ -1155,11 +1180,21 @@ ${link}`))
                         time: nowTimeStr
                     };
                 } else if (currentSeat.status === 'booked') {
-                    if (currentSeat.username === currentUser.username || canModifyOtherSeat) {
+                    const isOnlineSeat = isSeatFromOnlineBooking(seatCode, currentSeat, activeShowId, pendingBookings);
+                    const matchedBooking = isOnlineSeat
+                        ? Object.values(pendingBookings || {}).find(b =>
+                            b && b.status === 'approved' && Number(b.showId) === Number(activeShowId) &&
+                            Array.isArray(b.seats) && b.seats.some(s => String(s || '').trim() === String(seatCode).trim())
+                        )
+                        : null;
+                    if (currentSeat.username === currentUser.username || canModifyOtherSeat || isOnlineSeat) {
                         currentShowSeats[seatCode] = {
                             ...currentSeat,
                             status: 'sold',
-                            source: currentSeat.source || (currentSeat.bookingId ? 'online' : 'internal'),
+                            source: isOnlineSeat ? 'online' : (currentSeat.source || 'internal'),
+                            bookingId: currentSeat.bookingId || matchedBooking?.id || '',
+                            guestName: currentSeat.guestName || matchedBooking?.fullName || '',
+                            phone: currentSeat.phone || matchedBooking?.phone || '',
                             seller: currentUser.name,
                             username: currentUser.username,
                             soldBy: currentUser.name,
@@ -1172,20 +1207,28 @@ ${link}`))
                         return;
                     }
                 } else if (currentSeat.status === 'sold') {
-                    const isOnlineSeat = Boolean(
-                        currentSeat.source === 'online' ||
-                        currentSeat.bookingId ||
-                        String(currentSeat.username || '').startsWith('guest_')
-                    );
+                    const isOnlineSeat = isSeatFromOnlineBooking(seatCode, currentSeat, activeShowId, pendingBookings);
+                    const matchedBooking = isOnlineSeat
+                        ? Object.values(pendingBookings || {}).find(b =>
+                            b && b.status === 'approved' && Number(b.showId) === Number(activeShowId) &&
+                            Array.isArray(b.seats) && b.seats.some(s => String(s || '').trim() === String(seatCode).trim())
+                        )
+                        : null;
                     if (isOnlineSeat) {
                         if (currentSeat.username === currentUser.username || canModifyOtherSeat || isDeveloperUser) {
                             currentShowSeats[seatCode] = {
                                 ...currentSeat,
                                 status: 'booked',
                                 source: 'online',
-                                bookedBy: currentSeat.bookedBy || currentUser.name,
-                                bookedByUsername: currentSeat.bookedByUsername || currentUser.username,
-                                bookedAt: currentSeat.bookedAt || nowFullStr,
+                                bookingId: currentSeat.bookingId || matchedBooking?.id || '',
+                                guestName: currentSeat.guestName || matchedBooking?.fullName || '',
+                                phone: currentSeat.phone || matchedBooking?.phone || '',
+                                seller: matchedBooking
+                                    ? `${matchedBooking.fullName} (${matchedBooking.phone})`
+                                    : (currentSeat.guestName ? `${currentSeat.guestName}${currentSeat.phone ? ` (${currentSeat.phone})` : ''}` : currentSeat.seller),
+                                bookedBy: currentSeat.bookedBy || matchedBooking?.approvedBy || currentUser.name,
+                                bookedByUsername: currentSeat.bookedByUsername || matchedBooking?.approvedByUsername || currentUser.username,
+                                bookedAt: currentSeat.bookedAt || matchedBooking?.approvedAt || nowFullStr,
                                 time: nowTimeStr
                             };
                         } else {
@@ -3639,9 +3682,16 @@ ${link}`))
 
                     {seatDetailPopup && isAdminOrDeveloper && (() => {
                         const info = seatDetailPopup.seatInfo;
-                        const linked = seatDetailPopup.linkedBooking;
+                        const linked = seatDetailPopup.linkedBooking || Object.values(pendingBookings || {}).find(b => b && b.status === 'approved' && Number(b.showId) === Number(activeShowId) && Array.isArray(b.seats) && b.seats.some(s => String(s || '').trim() === String(seatDetailPopup.seatCode).trim())) || null;
+                        const legacyLinked = !linked && info
+                            ? Object.values(pendingBookings || {}).find(b =>
+                                b && b.status === 'approved' && Number(b.showId) === Number(activeShowId) &&
+                                Array.isArray(b.seats) && b.seats.some(s => String(s || '').trim() === String(seatDetailPopup.seatCode).trim())
+                            )
+                            : null;
+                        const resolvedLinked = linked || legacyLinked;
                         const isOnlineBooking = Boolean(
-                            info && (info.source === 'online' || info.bookingId || linked || String(info.username || '').startsWith('guest_'))
+                            info && (isSeatFromOnlineBooking(seatDetailPopup.seatCode, info, activeShowId, pendingBookings) || resolvedLinked)
                         );
                         const statusText = !info
                             ? 'متاح (غير محجوز)'
