@@ -658,6 +658,33 @@
             return Math.max(0, price * (1 - pct / 100));
         }
 
+        function parseArabicOrIsoTimestamp(rawVal) {
+            if (!rawVal) return 0;
+            const str = String(rawVal).trim();
+            if (!str) return 0;
+
+            const directTime = Date.parse(str);
+            if (!Number.isNaN(directTime)) return directTime;
+
+            // Match dates like DD/MM/YYYY or D/M/YYYY with optional time
+            const dmYMatch = str.match(/(\d{1,2})[\/-](\d{1,2})[\/-](\d{2,4})(?:.*?(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(ص|م|AM|PM|am|pm)?)?/);
+            if (dmYMatch) {
+                let day = parseInt(dmYMatch[1], 10);
+                let month = parseInt(dmYMatch[2], 10) - 1;
+                let year = parseInt(dmYMatch[3], 10);
+                if (year < 100) year += 2000;
+                let hours = dmYMatch[4] ? parseInt(dmYMatch[4], 10) : 0;
+                const minutes = dmYMatch[5] ? parseInt(dmYMatch[5], 10) : 0;
+                const seconds = dmYMatch[6] ? parseInt(dmYMatch[6], 10) : 0;
+                const period = (dmYMatch[7] || '').toLowerCase();
+                if ((period === 'م' || period === 'pm') && hours < 12) hours += 12;
+                if ((period === 'ص' || period === 'am') && hours === 12) hours = 0;
+                const dt = new Date(year, month, day, hours, minutes, seconds);
+                if (!Number.isNaN(dt.getTime())) return dt.getTime();
+            }
+            return 0;
+        }
+
         function formatDateTimeFull(rawVal) {
             if (!rawVal) return '';
             const str = String(rawVal).trim();
@@ -1145,7 +1172,27 @@ ${link}`))
                         return;
                     }
                 } else if (currentSeat.status === 'sold') {
-                    if (currentSeat.username === currentUser.username || canModifyOtherSeat) {
+                    const isOnlineSeat = Boolean(
+                        currentSeat.source === 'online' ||
+                        currentSeat.bookingId ||
+                        String(currentSeat.username || '').startsWith('guest_')
+                    );
+                    if (isOnlineSeat) {
+                        if (currentSeat.username === currentUser.username || canModifyOtherSeat || isDeveloperUser) {
+                            currentShowSeats[seatCode] = {
+                                ...currentSeat,
+                                status: 'booked',
+                                source: 'online',
+                                bookedBy: currentSeat.bookedBy || currentUser.name,
+                                bookedByUsername: currentSeat.bookedByUsername || currentUser.username,
+                                bookedAt: currentSeat.bookedAt || nowFullStr,
+                                time: nowTimeStr
+                            };
+                        } else {
+                            alert('عفواً، هذا المقعد محجوز أونلاين ولا تملك صلاحية تعديله!');
+                            return;
+                        }
+                    } else if (currentSeat.username === currentUser.username || canModifyOtherSeat) {
                         delete currentShowSeats[seatCode];
                         delete currentShowSeats[String(seatCode)];
                     } else {
@@ -2584,9 +2631,25 @@ ${link}`))
                                         return false;
                                     };
 
-                                    const allProcessedBookings = Object.values(pendingBookings || {}).filter(
-                                        b => b && (b.status === 'approved' || b.status === 'rejected')
-                                    );
+                                    const getBookingDecisionTs = (item) => {
+                                        const rawDecision = item.status === 'approved'
+                                            ? (item.approvedAt || item.createdAt || '')
+                                            : (item.rejectedAt || item.createdAt || '');
+                                        const ts = parseArabicOrIsoTimestamp(rawDecision);
+                                        if (ts > 0) return ts;
+                                        const idMatch = String(item.id || '').match(/(\d{8})-(\d{4})-(\d+)/);
+                                        if (idMatch) {
+                                            const d = idMatch[1];
+                                            const hm = idMatch[2];
+                                            const seq = parseInt(idMatch[3], 10) || 0;
+                                            return Number(`${d}${hm}`) * 1000 + seq;
+                                        }
+                                        return 0;
+                                    };
+
+                                    const allProcessedBookings = Object.values(pendingBookings || {})
+                                        .filter(b => b && (b.status === 'approved' || b.status === 'rejected'))
+                                        .sort((a, b) => getBookingDecisionTs(b) - getBookingDecisionTs(a));
 
                                     const visibleProcessedBookings = isDeveloperUser
                                         ? allProcessedBookings
@@ -2632,9 +2695,9 @@ ${link}`))
                                         ? (reviewerGroups.find(g => g.key === selectedReviewerKey) || null)
                                         : (reviewerGroups[0] || null);
                                     const filteredReviewerItems = activeReviewerGroup
-                                        ? activeReviewerGroup.all.filter(item =>
-                                            reviewerFilterStatus === 'all' ? true : item.status === reviewerFilterStatus
-                                        )
+                                        ? activeReviewerGroup.all
+                                            .filter(item => reviewerFilterStatus === 'all' ? true : item.status === reviewerFilterStatus)
+                                            .sort((a, b) => getBookingDecisionTs(b) - getBookingDecisionTs(a))
                                         : [];
 
                                     const copyReviewerReport = (group) => {
@@ -3726,4 +3789,4 @@ ${link}`))
   }
 </script>
 </body>
-    </html>
+</html>
